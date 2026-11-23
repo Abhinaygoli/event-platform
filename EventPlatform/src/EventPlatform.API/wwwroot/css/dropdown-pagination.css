@@ -1,0 +1,395 @@
+/**
+ * ═══════════════════════════════════════════════════════════════════════════
+ * PROFESSIONAL DROPDOWN STYLES
+ * ═══════════════════════════════════════════════════════════════════════════
+ */
+
+.dropdown-wrapper {
+    position: relative;
+    width: 100%;
+}
+
+.dropdown-container {
+    position: relative;
+    width: 100%;
+}
+
+.dropdown-trigger {
+    width: 100%;
+    padding: 13px 16px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    font-family: var(--font-body);
+    font-size: 15px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    transition: all 0.2s ease;
+    outline: none;
+}
+
+.dropdown-trigger:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: rgba(110, 231, 247, 0.08);
+}
+
+.dropdown-trigger:focus {
+    border-color: var(--accent);
+    background: rgba(110, 231, 247, 0.08);
+    box-shadow: 0 0 0 3px rgba(110, 231, 247, 0.1);
+}
+
+.dropdown-trigger:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.dropdown-placeholder {
+    color: var(--text-muted);
+}
+
+.dropdown-value {
+    color: var(--text-primary);
+    font-weight: 500;
+}
+
+.dropdown-clear {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 4px 8px;
+    font-size: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    border-radius: 4px;
+}
+
+.dropdown-clear:hover {
+    color: var(--error);
+    background: rgba(248, 113, 113, 0.1);
+}
+
+.dropdown-menu {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    margin-top: 8px;
+    background: rgb(255 255 255);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+    z-index: 1000;
+    overflow: hidden;
+    display: none;
+    flex-direction: column;
+    max-height: 0;
+    opacity: 0;
+    transform: translateY(-8px);
+    transition: all 0.2s ease;
+    pointer-events: none;
+}
+
+.dropdown-menu.open {
+    display: flex;
+    max-height: 350px;
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+}
+
+.dropdown-search {
+    padding: 12px 12px;
+    border: none;
+    border-bottom: 1px solid var(--border);
+/*    background: var(--bg-card);
+    color: var(--text-primary);*/
+    font-family: var(--font-body);
+    font-size: 14px;
+    outline: none;
+    transition: background 0.2s ease;
+}
+
+/*.dropdown-search:focus {
+    background: rgba(110, 231, 247, 0.04);
+}*/
+
+.dropdown-search::placeholder {
+    color: var(--text-muted);
+}
+
+.dropdown-options {
+    overflow-y: auto;
+    flex: 1;
+}
+
+.dropdown-options::-webkit-scrollbar {
+    width: 6px;
+}
+
+.dropdown-options::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.dropdown-options::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 3px;
+}
+
+.dropdown-options::-webkit-scrollbar-thumb:hover {
+    background: var(--text-muted);
+}
+
+.dropdown-option {
+    padding: 12px 16px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+}
+
+.dropdown-option:not(.disabled):hover {
+    background: rgba(110, 231, 247, 0.1);
+    color: var(--accent);
+}
+
+.dropdown-option.selected {
+    background: rgba(110, 231, 247, 0.15);
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.dropdown-option.selected::before {
+    content: '✓';
+    margin-right: 8px;
+    font-weight: 700;
+}
+
+.dropdown-option.disabled {
+    color: var(--text-muted);
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.text-muted {
+    color: var(--text-muted);
+}
+
+
+/**
+ * ═══════════════════════════════════════════════════════════════════════════
+ * PROFESSIONAL PAGINATION STYLES
+ * ═══════════════════════════════════════════════════════════════════════════
+ */
+
+.pagination-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    margin-top: 28px;
+    padding: 20px 16px;
+    background: rgba(110, 231, 247, 0.03);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    flex-wrap: wrap;
+}
+
+.pagination-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 16px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    color: var(--accent);
+    font-family: var(--font-body);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    outline: none;
+}
+
+.pagination-btn:hover:not(.disabled) {
+    background: var(--accent);
+    color: var(--bg-primary);
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(110, 231, 247, 0.2);
+}
+
+.pagination-btn:active:not(.disabled) {
+    transform: translateY(0);
+}
+
+.pagination-btn.disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    color: var(--text-muted);
+}
+
+.pagination-icon {
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.pagination-text {
+    display: inline;
+}
+
+@media (max-width: 640px) {
+    .pagination-text {
+        display: none;
+    }
+
+    .pagination-btn {
+        padding: 8px 12px;
+    }
+}
+
+.pagination-info {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.pagination-count {
+    font-size: 13px;
+    color: var(--text-secondary);
+    font-weight: 500;
+    white-space: nowrap;
+    background: rgba(110, 231, 247, 0.1);
+    padding: 6px 12px;
+    border-radius: var(--radius-md);
+}
+
+.pagination-pages {
+    font-size: 13px;
+    color: var(--text-secondary);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.current-page {
+    color: var(--accent);
+    font-weight: 700;
+}
+
+.total-pages {
+    color: var(--text-muted);
+}
+
+/* Page Size Selector */
+.page-size-selector {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.page-size-label {
+    font-size: 13px;
+    color: var(--text-secondary);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.page-size-select {
+    padding: 6px 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    font-family: var(--font-body);
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    outline: none;
+}
+
+.page-size-select:hover {
+    border-color: var(--accent);
+    background: rgba(110, 231, 247, 0.08);
+}
+
+.page-size-select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(110, 231, 247, 0.1);
+    background: rgba(110, 231, 247, 0.08);
+}
+
+/* Page Number Buttons */
+.pagination-numbers {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.pagination-number {
+    min-width: 36px;
+    height: 36px;
+    padding: 0 8px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    color: var(--text-secondary);
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    outline: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.pagination-number:hover:not(.active) {
+    background: rgba(110, 231, 247, 0.1);
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.pagination-number.active {
+    background: var(--accent);
+    color: var(--bg-primary);
+    border-color: var(--accent);
+    font-weight: 700;
+}
+
+@media (max-width: 768px) {
+    .pagination-wrapper {
+        gap: 12px;
+    }
+
+    .pagination-info {
+        gap: 12px;
+    }
+
+    .pagination-btn,
+    .pagination-number {
+        font-size: 12px;
+        padding: 8px 12px;
+    }
+
+    .pagination-numbers {
+        gap: 4px;
+    }
+
+    .pagination-number {
+        min-width: 32px;
+        height: 32px;
+    }
+}

@@ -4,10 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Event Detail — EventPlatform</title>
-    <link rel="stylesheet" href="css/style.css" />
-    <link rel="stylesheet" href="css/dashboard.css" />
+    <link rel="stylesheet" href="/css/style.css" />
+    <link rel="stylesheet" href="/css/dashboard.css" />
+    <link rel="stylesheet" href="/css/dropdown-pagination.css" />
 </head>
-<body>
+<body data-page="event-details">
     <div class="bg-mesh"></div>
     <div class="bg-noise"></div>
 
@@ -58,38 +59,41 @@
                 <div class="modal-title">Add Session</div>
                 <button class="modal-close" onclick="closeModal('session-modal')">×</button>
             </div>
-            <form class="modal-form" onsubmit="handleCreateSession(event)">
+            <form class="modal-form" onsubmit="handleCreateSession(event)" id="create-session-form">
+
+                <input type="hidden" id="create-session-event-startDate" />
+                <input type="hidden" id="create-session-event-endDate" />
                 <div class="form-group">
                     <label class="form-label">Session Title *</label>
-                    <input id="s-title" class="form-input" placeholder="e.g. Building APIs with .NET 8" required />
+                    <input id="s-title" class="form-input" placeholder="e.g. Building APIs with .NET 8" />
                 </div>
                 <div class="form-group">
                     <label class="form-label">Description</label>
                     <textarea id="s-description" class="form-input" rows="2" placeholder="What will attendees learn?"></textarea>
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Speaker</label>
-                    <select id="s-speaker" class="form-input">
-                        <option value="">No speaker assigned</option>
+                    <label class="form-label">Speaker *</label>
+                    <select id="s-speaker" size="8" class="form-input">
+                        <option value="">Select a speaker...</option>
                     </select>
                 </div>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
                     <div class="form-group">
                         <label class="form-label">Start Time *</label>
-                        <input id="s-start" type="datetime-local" class="form-input" required />
+                        <input id="s-start" type="datetime-local" class="form-input" />
                     </div>
                     <div class="form-group">
                         <label class="form-label">End Time *</label>
-                        <input id="s-end" type="datetime-local" class="form-input" required />
+                        <input id="s-end" type="datetime-local" class="form-input" />
                     </div>
                 </div>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
                     <div class="form-group">
-                        <label class="form-label">Room</label>
+                        <label class="form-label">Room *</label>
                         <input id="s-room" class="form-input" placeholder="e.g. Hall A" />
                     </div>
                     <div class="form-group">
-                        <label class="form-label">Capacity</label>
+                        <label class="form-label">Capacity *</label>
                         <input id="s-capacity" type="number" class="form-input" value="100" min="1" />
                     </div>
                 </div>
@@ -116,11 +120,14 @@
 
                 <!-- Hidden field to hold session ID -->
                 <input type="hidden" id="edit-session-id" />
+                <input type="hidden" id="edit-session-event-id" />
+                <input type="hidden" id="edit-event-startDate" />
+                <input type="hidden" id="edit-event-endDate" />
 
                 <div class="form-group">
                     <label class="form-label">Session Title *</label>
                     <input id="edit-s-title" class="form-input"
-                           placeholder="e.g. Building APIs with .NET 8" required />
+                           placeholder="e.g. Building APIs with .NET 8" />
                 </div>
 
                 <div class="form-group">
@@ -130,9 +137,9 @@
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">Speaker</label>
+                    <label class="form-label">Speaker *</label>
                     <select id="edit-s-speaker" class="form-input">
-                        <option value="">No speaker assigned</option>
+                        <option value="">Select a speaker</option>
                         <!-- populated by loadSpeakersDropdown('edit-s-speaker') -->
                     </select>
                 </div>
@@ -140,21 +147,21 @@
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
                     <div class="form-group">
                         <label class="form-label">Start Time *</label>
-                        <input id="edit-s-start" type="datetime-local" class="form-input" required />
+                        <input id="edit-s-start" type="datetime-local" class="form-input" />
                     </div>
                     <div class="form-group">
                         <label class="form-label">End Time *</label>
-                        <input id="edit-s-end" type="datetime-local" class="form-input" required />
+                        <input id="edit-s-end" type="datetime-local" class="form-input" />
                     </div>
                 </div>
 
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
                     <div class="form-group">
-                        <label class="form-label">Room</label>
+                        <label class="form-label">Room *</label>
                         <input id="edit-s-room" class="form-input" placeholder="e.g. Hall A" />
                     </div>
                     <div class="form-group">
-                        <label class="form-label">Capacity</label>
+                        <label class="form-label">Capacity *</label>
                         <input id="edit-s-capacity" type="number" class="form-input"
                                value="100" min="1" />
                     </div>
@@ -182,7 +189,48 @@
         </div>
     </div>
 
-<!--Edit event modal-->
+    <!-- Quick Edit Session Dates Modal (for status change to Upcoming) -->
+    <div class="modal-overlay" id="edit-session-dates-modal">
+        <div class="modal" style="max-width: 400px;">
+            <div class="modal-header">
+                <div class="modal-title">Update Session Dates</div>
+                <button class="modal-close" onclick="closeModal('edit-session-dates-modal')">×</button>
+            </div>
+            <form class="modal-form" onsubmit="handleEditSessionDates(event)">
+                <!-- Hidden fields -->
+                <input type="hidden" id="dates-session-id" />
+                <input type="hidden" id="dates-event-id" />
+                <input type="hidden" id="dates-target-status" />
+                <input type="hidden" id="event-start-date" />
+                <input type="hidden" id="event-end-date" />
+
+                <p style="color: var(--text-secondary); font-size: 14px; margin-bottom: 20px;" id="popup-desc">
+                    Update session dates to mark it as Upcoming. Dates must be in the future.
+                </p>
+
+                <div class="form-group">
+                    <label class="form-label">Start Time *</label>
+                    <input id="dates-session-start" type="datetime-local" class="form-input" />
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">End Time *</label>
+                    <input id="dates-session-end" type="datetime-local" class="form-input" />
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-ghost" onclick="closeModal('edit-session-dates-modal')">
+                        Cancel
+                    </button>
+                    <button type="submit" id="dates-session-btn" class="btn btn-primary">
+                        Update
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!--Edit event modal-->
     <div class="modal-overlay" id="edit-event-modal">
         <div class="modal">
             <div class="modal-header">
@@ -197,7 +245,7 @@
                 <div class="form-group">
                     <label class="form-label">Event Title *</label>
                     <input id="edit-ev-title" class="form-input"
-                           placeholder="e.g. .NET Conf 2025" required />
+                           placeholder="e.g. .NET Conf 2025" />
                 </div>
 
                 <div class="form-group">
@@ -209,16 +257,16 @@
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
                     <div class="form-group">
                         <label class="form-label">Start Date *</label>
-                        <input id="edit-ev-start" type="datetime-local" class="form-input" required />
+                        <input id="edit-ev-start" type="datetime-local" class="form-input" />
                     </div>
                     <div class="form-group">
                         <label class="form-label">End Date *</label>
-                        <input id="edit-ev-end" type="datetime-local" class="form-input" required />
+                        <input id="edit-ev-end" type="datetime-local" class="form-input" />
                     </div>
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">Location</label>
+                    <label class="form-label">Location *</label>
                     <input id="edit-ev-location" class="form-input"
                            placeholder="e.g. Bengaluru, India" />
                 </div>
@@ -244,18 +292,28 @@
 
 
     <div id="toast-container"></div>
-    <script src="js/auth.js"></script>
-    <script src="js/events.js"></script>
-    <script src="js/sessions.js"></script>
+    <script src="/js/auth.js"></script>
+    <script src="/js/router.js"></script>
+    <script src="/js/confirm-modal.js"></script>
+    <script src="/js/pagination.js"></script>
+    <script src="/js/dropdown.js"></script>
+    <script src="/js/smart-removal.js"></script>
+    <script src="/js/events.js"></script>
+    <script src="/js/sessions.js"></script>
+    <script src="/js/common.js"></script>
+    <script src="/js/event-detail-page.js"></script>
     <script>
-        document.addEventListener('DOMContentLoaded', () => {
+        /*document.addEventListener('DOMContentLoaded', async () => {
+            // Initialize page-level role tracking for cross-tab auth sync
+            initPageRole();
+
             // if (Auth.getRole() === 'Admin') {
             //   document.getElementById('admin-session-btn').classList.remove('hidden');
             // }
             const area = document.getElementById('nav-auth-area');
             if (Auth.isLoggedIn()) {
                 area.innerHTML = `<a href="${getDashboardLink()}" class="nav-link">Dashboard</a>
-                    <button class="nav-cta" onclick="Auth.logout()">Logout</button>`;
+                            <button class="nav-cta" onclick="Auth.logout()">Logout</button>`;
             } else {
                 area.innerHTML = `<a href="login.html" class="nav-cta">Sign In</a>`;
             }
@@ -265,7 +323,7 @@
             if (r === 'Admin') return 'dashboard-admin.html';
             if (r === 'Speaker') return 'dashboard-speaker.html';
             return 'dashboard-attendee.html';
-        }
+        }*/
     </script>
 </body>
 </html>

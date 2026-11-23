@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Create Account — EventPlatform</title>
-    <link rel="stylesheet" href="css/style.css" />
-    <link rel="stylesheet" href="css/auth.css" />
+    <link rel="stylesheet" href="/css/style.css" />
+    <link rel="stylesheet" href="/css/auth.css" />
 </head>
 <body>
 
@@ -56,7 +56,7 @@
 
                 <div class="auth-form-header">
                     <h1>Create account</h1>
-                    <p>Already have one? <a href="login.html">Sign in here</a></p>
+                    <p>Already have one? <a href="/login">Sign in here</a></p>
                 </div>
 
                 <div class="auth-form-card">
@@ -157,83 +157,88 @@
     </div>
 
     <div id="toast-container"></div>
-    <script src="js/auth.js"></script>
+    <script src="/js/auth.js"></script>
+    <script src="/js/router.js"></script>
+    <script src="/js/common.js"></script>
     <script>
-    // If already logged in redirect
+        // If already logged in redirect
+        //document.addEventListener('DOMContentLoaded', async () => {
+        //    // If already logged in with a VALID (or refreshable) token,
+        //    // skip the login page and go straight to dashboard
+        //    if (Auth.isLoggedIn()) {
+        //        if (!isTokenExpired()) {
+        //            Auth.redirectByRole();  // token still valid — go to dashboard
+        //            return;
+        //        }
+        //        // Token expired — try silent refresh
+        //        try {
+        //            const res = await fetch('/api/auth/refresh', {
+        //                method: 'POST', credentials: 'include',
+        //                headers: { 'Content-Type': 'application/json' }
+        //            });
+        //            if (res.ok) {
+        //                const data = await res.json();
+        //                Auth.setTokens(data);
+        //                Auth.redirectByRole(); // refreshed successfully — go to dashboard
+        //                return;
+        //            }
+        //        } catch { }
+        //        // Refresh failed — stay on login page, clear stale data
+        //        Auth.clearLocal();
+        //    }
+        //    // Not logged in or refresh failed — show the login/register form normally
+        //});
         document.addEventListener('DOMContentLoaded', async () => {
-            // If already logged in with a VALID (or refreshable) token,
-            // skip the login page and go straight to dashboard
-            if (Auth.isLoggedIn()) {
-                if (!isTokenExpired()) {
-                    Auth.redirectByRole();  // token still valid — go to dashboard
-                    return;
-                }
-                // Token expired — try silent refresh
-                try {
-                    const res = await fetch('/api/auth/refresh', {
-                        method: 'POST', credentials: 'include',
-                        headers: { 'Content-Type': 'application/json' }
-                    });
-                    if (res.ok) {
-                        const data = await res.json();
-                        Auth.setTokens(data);
-                        Auth.redirectByRole(); // refreshed successfully — go to dashboard
-                        return;
-                    }
-                } catch { }
-                // Refresh failed — stay on login page, clear stale data
-                Auth.clearLocal();
-            }
-            // Not logged in or refresh failed — show the login/register form normally
+            if (!(await Router.guard({ guestOnly: true }))) return;
         });
 
-    // Pre-select role from URL param e.g. register.html?role=Admin
-    const urlRole = new URLSearchParams(window.location.search).get('role');
-    if (urlRole) {
-      const radio = document.querySelector(`input[value="${urlRole}"]`);
-      if (radio) radio.checked = true;
-    }
+        // Pre-select role from URL param e.g. /register?role=Admin
+        const urlRole = new URLSearchParams(window.location.search).get('role');
+        if (urlRole) {
+            const radio = document.querySelector(`input[value="${urlRole}"]`);
+            if (radio) radio.checked = true;
+        }
 
-    // Password strength meter
-    function updateStrength(val) {
-      const fill = document.getElementById('strength-fill');
-      const text = document.getElementById('strength-text');
-      let score = 0;
-      if (val.length >= 6)  score++;
-      if (val.length >= 10) score++;
-      if (/[A-Z]/.test(val)) score++;
-      if (/[0-9]/.test(val)) score++;
-      if (/[^A-Za-z0-9]/.test(val)) score++;
+        // Password strength meter
+        function updateStrength(val) {
+            const fill = document.getElementById('strength-fill');
+            const text = document.getElementById('strength-text');
+            let score = 0;
+            if (val.length >= 6) score++;
+            if (val.length >= 10) score++;
+            if (/[A-Z]/.test(val)) score++;
+            if (/[0-9]/.test(val)) score++;
+            if (/[^A-Za-z0-9]/.test(val)) score++;
 
-      const levels = [
-        { w: '20%',  bg: 'var(--error)',   label: 'Very weak'  },
-        { w: '40%',  bg: 'var(--warning)', label: 'Weak'       },
-        { w: '60%',  bg: 'var(--warning)', label: 'Fair'       },
-        { w: '80%',  bg: 'var(--success)', label: 'Strong'     },
-        { w: '100%', bg: 'var(--accent)',  label: 'Very strong'},
-      ];
-      const level = levels[Math.max(0, score - 1)] || levels[0];
-      fill.style.width      = val ? level.w  : '0%';
-      fill.style.background = level.bg;
-      text.textContent      = val ? level.label : '';
-      text.style.color      = level.bg;
-    }
+            const levels = [
+                { w: '20%', bg: 'var(--error)', label: 'Very weak' },
+                { w: '40%', bg: 'var(--warning)', label: 'Weak' },
+                { w: '60%', bg: 'var(--warning)', label: 'Fair' },
+                { w: '80%', bg: 'var(--success)', label: 'Strong' },
+                { w: '100%', bg: 'var(--accent)', label: 'Very strong' },
+            ];
+            const level = levels[Math.max(0, score - 1)] || levels[0];
+            fill.style.width = val ? level.w : '0%';
+            fill.style.background = level.bg;
+            text.textContent = val ? level.label : '';
+            text.style.color = level.bg;
+        }
 
-    // Read selected role for handleRegister
-    const origHandleRegister = handleRegister;
-    window.handleRegister = async function(e) {
-      const selected = document.querySelector('input[name="role"]:checked');
-      if (selected) document.getElementById('role') && (document.getElementById('role').value = selected.value);
-      // inject role into form before calling
-      const roleInput = document.getElementById('role') || (() => {
-        const inp = document.createElement('input');
-        inp.type = 'hidden'; inp.id = 'role'; inp.value = selected?.value || 'Attendee';
-        document.getElementById('register-form').appendChild(inp);
-        return inp;
-      })();
-      roleInput.value = selected?.value || 'Attendee';
-      await origHandleRegister(e);
-    };
+        // Read selected role for handleRegister
+        const origHandleRegister = handleRegister;
+        window.handleRegister = async function (e) {
+            const selected = document.querySelector('input[name="role"]:checked');
+            if (selected) document.getElementById('role') && (document.getElementById('role').value = selected.value);
+            // inject role into form before calling
+            const roleInput = document.getElementById('role') || (() => {
+                const inp = document.createElement('input');
+                inp.type = 'hidden'; inp.id = 'role'; inp.value = selected?.value || 'Attendee';
+                document.getElementById('register-form').appendChild(inp);
+                return inp;
+            })();
+            roleInput.value = selected?.value || 'Attendee';
+            await origHandleRegister(e);
+        };
     </script>
 </body>
 </html>

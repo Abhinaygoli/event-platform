@@ -1,0 +1,161 @@
+﻿/* Admin dashboard — URL-driven.
+ *   /admin/events?tab=past&page=2&size=24&q=azure
+ *   /admin/speakers
+ *
+ * Uses from events.js: loadAdminDashboard(page, pageSize, status, searchKey), loadEvents (overridden below)
+ * events.js calls back into: goToAdminEventsPage, setAdminEventsPageSize, updateAdminEventsView, syncAdminEventsUrl
+ */
+(function () {
+    'use strict';
+
+    const SECTION_IDS = { events: 'section-events', speakers: 'section-speakers' };
+
+    const EVENTS_SCHEMA = {
+        tab: { allowed: ['live', 'upcoming', 'past'], default: 'live' },
+        page: { type: 'int', min: 1, default: 1 },
+        size: { allowed: ['6', '12', '24', '48'], default: '12' },
+        q: { type: 'string', max: 100, default: '' },
+    };
+
+    let lastListKey = null;
+    let eventsPrimed = false;
+
+    function showSection(name) {
+        Object.keys(SECTION_IDS).forEach(function (key) {
+            document.getElementById(SECTION_IDS[key]).classList.toggle('hidden', key !== name);
+        });
+
+        // Landing on /admin/speakers: still fill the "Total Events / Total Sessions" cards (the old code loaded events on page load)
+        if (name !== 'events' && !eventsPrimed) {
+            eventsPrimed = true;
+            loadAdminDashboard(1, 12, 'live', '');
+        }
+    }
+
+    function setActiveTab(tab) {
+        document.querySelectorAll('.admin-event-tab').forEach(function (t) {
+            t.classList.toggle('active', t.dataset.tab === tab);
+        });
+    }
+
+    function syncSearchBox(q) {
+        const input = document.getElementById('admin-event-search-input');
+        const clearBtn = document.getElementById('admin-event-clear-btn');
+        if (input && input.value !== q) input.value = q;
+        if (clearBtn) clearBtn.classList.toggle('hidden', !q);
+    }
+
+    // Speakers: same code as the old inline script (data is loaded once, it is not URL state)
+    async function loadAdminSpeakers() {
+        const speakers = await apiFetch('/api/speakers').catch(function () { return []; });
+        document.getElementById('stat-speakers').textContent = speakers.length;
+        const grid = document.getElementById('admin-speakers-grid');
+        const select = document.getElementById('edit-s-speaker');
+        if (!speakers.length) {
+            grid.innerHTML = '<div class="empty-state"><div class="empty-icon">🎤</div><h3>No speakers yet</h3></div>';
+            return;
+        }
+        grid.innerHTML = speakers.map(function (sp) {
+            return '<div class="card" style="padding:20px;display:flex;gap:14px;align-items:flex-start">' +
+                (sp.photoUrl
+                    ? '<img src="' + escapeHtml(sp.photoUrl) + '" style="width:48px;height:48px;border-radius:50%;object-fit:cover;flex-shrink:0"/>'
+                    : '<div class="avatar" style="width:48px;height:48px;font-size:18px">' + escapeHtml(sp.name.charAt(0)) + '</div>') +
+                '<div>' +
+                '<div style="font-weight:600;font-size:15px">' + escapeHtml(sp.name) + '</div>' +
+                (sp.designation ? '<div style="font-size:12px;color:var(--text-muted)">' + escapeHtml(sp.designation) + '</div>' : '') +
+                (sp.company ? '<div style="font-size:12px;color:var(--text-secondary)">' + escapeHtml(sp.company) + '</div>' : '') +
+                '<div style="font-size:11px;color:var(--text-muted);margin-top:4px">🎙 ' + sp.sessionCount + ' sessions</div>' +
+                '</div></div>';
+        }).join('');
+        if (select) {
+            select.innerHTML = '<option value="">No speaker</option>' +
+                speakers.map(function (sp) {
+                    return '<option value="' + sp.id + '">' + escapeHtml(sp.name) + (sp.company ? ' (' + escapeHtml(sp.company) + ')' : '') + '</option>';
+                }).join('');
+        }
+    }
+
+    const admin = Router.mount({
+        base: '/admin',
+        defaultSection: 'events',
+        onSection: showSection,
+        sections: {
+            speakers: { schema: {}, render: async function () { /* loaded once on page load */ } },
+            events: {
+                schema: EVENTS_SCHEMA,
+                render: async function (state) {
+                    const size = Number(state.size);
+
+                    setActiveTab(state.tab);
+                    syncSearchBox(state.q);
+
+                    // new tab / search / page size => old pagination is meaningless
+                    const key = state.tab + '|' + state.q + '|' + size;
+                    if (key !== lastListKey) {
+                        document.getElementById('admin-events-pagination').innerHTML = '';
+                        lastListKey = key;
+                    }
+
+                    // loadAdminDashboard falls back to an earlier page when the requested one is empty
+                    // and reports the final page through syncAdminEventsUrl, so the URL is corrected there
+                    await loadAdminDashboard(state.page, size, state.tab, state.q);
+                },
+            },
+        },
+    });
+
+    // ── hooks used by events.js ─────────────────────────────────────────────────
+    window.goToAdminEventsPage = function (page) { return admin.update({ page: page }); };
+    window.setAdminEventsPageSize = function (size) { return admin.update({ size: String(size), page: 1 }); };
+    window.updateAdminEventsView = function (patch, opts) { return admin.update(patch, opts); };   // jumpToEvent ("View it" toast)
+
+    // events.js reports what loadAdminDashboard really loaded (create / edit / delete / page fallback ...)
+    window.syncAdminEventsUrl = function (tab, page, size, q) {
+        if (!tab || admin.section() !== 'events') return;
+        Router.go(admin.urlFor('events', { tab: tab, page: page, size: String(size), q: q || '' }), { replace: true });
+    };
+
+    // events.js flows (create / edit / delete / register) call loadEvents(); on this page that must reload the admin grid
+    window.loadEvents = function (page, pageSize, status, searchKey) {
+        return loadAdminDashboard(page, pageSize, status, searchKey);
+    };
+
+    document.addEventListener('DOMContentLoaded', async function () {
+        if (!(await Router.guard({ roles: ['Admin'] }))) return;
+
+        initPageRole();   // stores 'Admin' in _pageRole
+        const name = Auth.getName();
+        document.getElementById('admin-name').textContent = name;
+        document.getElementById('admin-avatar').textContent = (name && name.charAt(0).toUpperCase()) || 'A';
+
+        loadAdminSpeakers();
+
+        const input = document.getElementById('admin-event-search-input');
+        const searchBtn = document.getElementById('admin-event-search-btn');
+        const clearBtn = document.getElementById('admin-event-clear-btn');
+
+        const runSearch = function () { return admin.update({ q: (input ? input.value : '').trim(), page: 1 }); };
+
+        if (searchBtn) searchBtn.addEventListener('click', runSearch);
+        if (input) {
+            input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } });
+            input.addEventListener('input', function () {
+                if (clearBtn) clearBtn.classList.toggle('hidden', input.value.trim().length === 0);
+            });
+        }
+
+        document.querySelectorAll('.admin-event-tab').forEach(function (tab) {
+            tab.addEventListener('click', function () { admin.update({ tab: tab.dataset.tab, page: 1 }); });
+        });
+
+        // used by the clear icon and by the "Clear search" button in the empty state
+        window.clearEventSearch = function () {
+            if (input) { input.value = ''; input.focus(); }
+            if (clearBtn) clearBtn.classList.add('hidden');
+            if (!Router.read(EVENTS_SCHEMA).q) return;          // nothing was applied -> nothing to reload
+            return admin.update({ q: '', page: 1 });
+        };
+
+        await admin.apply();   // restores section, tab, page, page size and search from the URL
+    });
+})();

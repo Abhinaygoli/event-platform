@@ -18,7 +18,7 @@ namespace EventPlatform.Domain.Entities
         public DateTime StartTime { get; set; }
         public DateTime EndTime { get; set; }
         public string? Room { get; set; }
-        public SessionStatus Status { get; set; } = SessionStatus.Scheduled;
+        public SessionStatus Status { get; set; } = SessionStatus.Upcoming;
         public int MaxCapacity { get; set; } = 100;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

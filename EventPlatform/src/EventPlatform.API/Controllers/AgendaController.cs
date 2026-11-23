@@ -15,11 +15,23 @@ namespace EventPlatform.API.Controllers
 
         /// <summary>Get my personal agenda (all authenticated roles)</summary>
         [HttpGet]
-        public async Task<IActionResult> GetMyAgenda()
+        public async Task<IActionResult> GetMyAgenda([FromQuery] DateTimeOffset from, [FromQuery] DateTimeOffset to, [FromQuery] Guid? eventId)
         {
             var userId = User.GetUserId();
-            return Ok(await _agendaService.GetMyAgendaAsync(userId));
+            //if (to <= from || to - from > TimeSpan.FromDays(2))
+            //    return BadRequest("Invalid date range.");
+            if (to <= from)
+                return BadRequest("Invalid date range.");
+            return Ok(await _agendaService.GetMyAgendaAsync(userId, from.UtcDateTime, to.UtcDateTime, eventId));
         }
+
+        [HttpGet("days")]  // which days have sessions: /api/agenda/days?tzOffset=330&eventId=...
+        public async Task<IActionResult> GetMyAgendaDays([FromQuery] int tzOffset = 0, [FromQuery] Guid? eventId = null)
+            => Ok(await _agendaService.GetAgendaDaysAsync(User.GetUserId(), Math.Clamp(tzOffset, -840, 840), eventId));
+
+        [HttpGet("events")]  // dropdown options
+        public async Task<IActionResult> GetMyAgendaEvents()
+            => Ok(await _agendaService.GetAgendaEventsAsync(User.GetUserId()));
 
         /// <summary>Add session to agenda</summary>
         [HttpPost("{sessionId:guid}")]

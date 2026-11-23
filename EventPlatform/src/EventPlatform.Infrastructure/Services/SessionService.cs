@@ -5,6 +5,7 @@ using EventPlatform.Domain.Entities;
 using EventPlatform.Domain.Enums;
 using EventPlatform.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens.Experimental;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -38,7 +39,15 @@ namespace EventPlatform.Infrastructure.Services
                 .Include(s => s.Favorites)
                 .Where(s => s.EventId == eventId)
                 .OrderBy(s => s.StartTime)
+                .ThenBy(s => s.Title)
                 .AsNoTracking();
+
+            var attendeesCount = await _db.Registrations
+                .Where(a => a.EventId == eventId)
+                .Select(a => a.UserId)
+                .Distinct()
+                .CountAsync();
+
             var total = await query.CountAsync();
 
             if (!string.IsNullOrEmpty(status))
@@ -47,20 +56,20 @@ namespace EventPlatform.Infrastructure.Services
                 if (status == "upcoming")
                 {
                     query = query.Where(
-                      e => e.StartTime > now
+                      e => e.StartTime > now && e.Status != SessionStatus.Cancelled
                     );
                 }
                 if (status == "past")
                 {
                     query = query.Where(
-                      e => e.EndTime < now
+                      e => e.EndTime < now && e.Status != SessionStatus.Cancelled
                     );
                 }
                 if (status == "live")
                 {
                     query = query.Where(
                       e => e.StartTime <= now &&
-                           e.EndTime >= now
+                           e.EndTime >= now && e.Status != SessionStatus.Cancelled
                     );
                 }
                 if (status == "cancelled")
@@ -72,9 +81,13 @@ namespace EventPlatform.Infrastructure.Services
             }
 
             var sessions = await query
+                .OrderBy(s => s.StartTime)
+                .ThenBy(s => s.Title)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
                 .ToListAsync();
+
+            var sessionsCount = await query.CountAsync();
 
             // user-specific flags
             HashSet<Guid> agendaIds = new();
@@ -95,9 +108,13 @@ namespace EventPlatform.Infrastructure.Services
             {
                 Items = sessions.Select(s => MapToDto(s, agendaIds.Contains(s.Id),
                                                               favoriteIds.Contains(s.Id))).ToList(),
+                CurrentCount = sessionsCount,
+
                 TotalCount = total,
                 Page = page,
-                PageSize = pageSize
+                AttendeeCount = attendeesCount,
+                PageSize = pageSize,
+                TotalPages = (int)Math.Ceiling(sessionsCount / (double)pageSize)
             };
         }
 
@@ -107,7 +124,7 @@ namespace EventPlatform.Infrastructure.Services
         public async Task<PagedResultDto<SessionResponseDto>> GetMySessionsAsync(
                 int page,
                 int pageSize,
-                Guid? speakerId,
+                Guid? userId,
                 string? status)
         {
             page = Math.Max(1, page);
@@ -119,27 +136,28 @@ namespace EventPlatform.Infrastructure.Services
                 .Include(s => s.Event)
                 .Include(s => s.AgendaItems)
                 .Include(s => s.Favorites)
-                .Where(s => s.SpeakerId == speakerId)
+                .Where(s => s.Speaker != null && s.Speaker.UserId == userId)
                 .AsNoTracking();
 
+            var total = await query.CountAsync();
             if (!string.IsNullOrEmpty(status))
             {
                 var now = DateTime.UtcNow;
                 if (status == "upcoming")
                 {
                     query = query.Where(s =>
-                        s.StartTime > now);
+                        s.StartTime > now && s.Status != SessionStatus.Cancelled);
                 }
                 if (status == "live")
                 {
                     query = query.Where(s =>
                         s.StartTime <= now &&
-                        s.EndTime >= now);
+                        s.EndTime >= now && s.Status != SessionStatus.Cancelled);
                 }
                 if (status == "past")
                 {
                     query = query.Where(s =>
-                        s.EndTime < now);
+                        s.EndTime < now && s.Status != SessionStatus.Cancelled);
                 }
                 if (status == "cancelled")
                 {
@@ -147,19 +165,23 @@ namespace EventPlatform.Infrastructure.Services
                         s.Status == SessionStatus.Cancelled);
                 }
             }
-            var total = await query.CountAsync();
             var sessions = await query
                 .OrderBy(s => s.StartTime)
+                .ThenBy(s => s.Title)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
                 .ToListAsync();
 
+            var sessionsCount = await query.CountAsync();
+
             return new PagedResultDto<SessionResponseDto>
             {
-                Items = sessions.Select(s => MapToDto(s,false,false)).ToList(),
+                Items = sessions.Select(s => MapToDto(s, false, false)).ToList(),
                 TotalCount = total,
                 Page = page,
-                PageSize = pageSize
+                PageSize = pageSize,
+                CurrentCount = sessionsCount,
+                TotalPages = (int)Math.Ceiling(sessionsCount / (double)pageSize)
             };
         }
 
@@ -184,15 +206,60 @@ namespace EventPlatform.Infrastructure.Services
         // ── Create session (Admin) ────────────────────────────────
         public async Task<SessionResponseDto> CreateAsync(CreateSessionDto dto)
         {
-            if (!await _db.Events.AnyAsync(e => e.Id == dto.EventId))
+            var parentEvent = await _db.Events.FindAsync(dto.EventId);
+            if (parentEvent == null)
                 throw new KeyNotFoundException("Event not found.");
+
+            if (dto.StartTime < parentEvent.StartDate || dto.EndTime > parentEvent.EndDate)
+            {
+                throw new ArgumentException(
+                    $"Session must be scheduled within the event's dates " +
+                    $"({parentEvent.StartDate:g} – {parentEvent.EndDate:g}).");
+            }
 
             if (dto.SpeakerId.HasValue &&
                 !await _db.Speakers.AnyAsync(sp => sp.Id == dto.SpeakerId))
                 throw new KeyNotFoundException("Speaker not found.");
 
+            var validationErrors = new List<string>();
+
+            // Required fields
+            if (string.IsNullOrWhiteSpace(dto.Title))
+                validationErrors.Add("Title is required");
+
+            if (string.IsNullOrWhiteSpace(dto.Room))
+                validationErrors.Add("Room is required");
+
+            // Date validation
+            if (dto.StartTime == default || string.IsNullOrEmpty(dto.StartTime.ToString()))
+                validationErrors.Add("Start time is required");
+
+            if (dto.EndTime == default || string.IsNullOrEmpty(dto.EndTime.ToString()))
+                validationErrors.Add("End time is required");
+
+            // Numeric validation
+            if (dto.MaxCapacity <= 0)
+                validationErrors.Add("Max capacity must be a positive number");
+
+            // Return all validation errors together
+            if (validationErrors.Any())
+            {
+                throw new ArgumentException(
+                    string.Join(". ", validationErrors) + ".");
+            }
+
+            // Validate date order only after checking that both dates exist
             if (dto.EndTime <= dto.StartTime)
-                throw new ArgumentException("End time must be after start time.");
+            {
+                throw new ArgumentException(
+                    "End time must be after start time.");
+            }
+
+            if(dto.StartTime < DateTime.UtcNow)
+            {
+                throw new ArgumentException(
+                    "Start time cannot be in the past.");
+            }
 
             var session = new Session
             {
@@ -205,7 +272,7 @@ namespace EventPlatform.Infrastructure.Services
                 EndTime = dto.EndTime,
                 Room = dto.Room,
                 MaxCapacity = dto.MaxCapacity,
-                Status = SessionStatus.Scheduled
+                Status = SessionStatus.Upcoming
             };
 
             _db.Sessions.Add(session);
@@ -218,37 +285,152 @@ namespace EventPlatform.Infrastructure.Services
         // ── Update session (Admin) ────────────────────────────────
         public async Task<SessionResponseDto> UpdateAsync(Guid id, UpdateSessionDto dto)
         {
-            var session = await _db.Sessions.FindAsync(id)
+            var parentEvent = await _db.Events.FindAsync(dto.EventId);
+            if (parentEvent == null)
+                throw new KeyNotFoundException("Event not found.");
+
+            if (dto.StartTime < parentEvent.StartDate || dto.EndTime > parentEvent.EndDate)
+            {
+                throw new ArgumentException(
+                    $"Session must be scheduled within the event's dates " +
+                    $"({parentEvent.StartDate:g} – {parentEvent.EndDate:g}).");
+            }
+
+            var session = await _db.Sessions.FirstOrDefaultAsync(s => s.Id == id)
                 ?? throw new KeyNotFoundException("Session not found.");
 
             if (dto.SpeakerId.HasValue &&
                 !await _db.Speakers.AnyAsync(sp => sp.Id == dto.SpeakerId))
                 throw new KeyNotFoundException("Speaker not found.");
 
-            if (dto.EndTime <= dto.StartTime)
-                throw new ArgumentException("End time must be after start time.");
+            var validationErrors = new List<string>();
 
-            session.SpeakerId = dto.SpeakerId;
-            session.Title = dto.Title.Trim();
-            session.Description = dto.Description;
-            session.Tags = dto.Tags;
-            session.StartTime = dto.StartTime;
-            session.EndTime = dto.EndTime;
-            session.Room = dto.Room;
-            session.MaxCapacity = dto.MaxCapacity;
+            // Required fields
+            if (string.IsNullOrWhiteSpace(dto.Title))
+                validationErrors.Add("Title is required");
+
+            if (string.IsNullOrWhiteSpace(dto.Room))
+                validationErrors.Add("Room is required");
+
+            // Date validation
+            if (dto.StartTime == default || string.IsNullOrEmpty(dto.StartTime.ToString()))
+                validationErrors.Add("Start time is required");
+
+            if (dto.EndTime == default || string.IsNullOrEmpty(dto.EndTime.ToString()))
+                validationErrors.Add("End time is required");
+
+            // Numeric validation
+            if (dto.MaxCapacity <= 0)
+                validationErrors.Add("Max capacity must be a positive number");
+
+            // Return all validation errors together
+            if (validationErrors.Any())
+            {
+                throw new ArgumentException(
+                    string.Join(". ", validationErrors) + ".");
+            }
+
+            // Validate date order only after checking that both dates exist
+            if (dto.EndTime <= dto.StartTime)
+            {
+                throw new ArgumentException(
+                    "End time must be after start time.");
+            }
+
+            var now = DateTime.UtcNow;
+            var isCancelled = session.Status == SessionStatus.Cancelled;
+            var sessionStatus =
+                isCancelled ? "Cancelled" :
+                now < session.StartTime ? "Upcoming" :
+                now >= session.StartTime && now <= session.EndTime ? "Live" :
+                                                                  "Completed";
+
+            var locked = sessionStatus is "Live" or "Completed" or "Cancelled";
+            var isPast = sessionStatus is "Completed" or "Cancelled";
+
+            if (locked && (dto.StartTime != session.StartTime || dto.EndTime != session.EndTime))
+                throw new InvalidOperationException(
+                    $"Cannot change session timing once it is {sessionStatus}.");
+
+            if (locked && dto.Room != session.Room)
+                throw new InvalidOperationException(
+                    $"Cannot change the room once the session is {sessionStatus}.");
+
+            if (isPast && dto.Title.Trim() != session.Title)
+                throw new InvalidOperationException("Cannot change the title after the session has ended.");
+
+            if (isPast && dto.MaxCapacity != session.MaxCapacity)
+                throw new InvalidOperationException("Cannot change capacity after the session has ended.");
+
+            var maxCapacity = session.MaxCapacity;
+            if (sessionStatus == "Live" && dto.MaxCapacity < maxCapacity)
+                throw new InvalidOperationException(
+                    $"Capacity can't be reduced below current ({maxCapacity}) capacity.");
+
+            if(locked && dto.SpeakerId != session.SpeakerId)
+                throw new InvalidOperationException(
+                    $"Cannot change the speaker once the session is {sessionStatus}.");
+
+            // ---- Apply only what's allowed ----
+            session.Description = dto.Description; // always editable
+            session.Tags = dto.Tags;                 // always editable
+
+            if (!isPast)
+                session.Title = dto.Title.Trim();
+
+            if (!locked)
+            {
+                session.SpeakerId = dto.SpeakerId;
+                session.StartTime = dto.StartTime;
+                session.EndTime = dto.EndTime;
+                session.Room = dto.Room;
+            }
+
+            if (!isPast)
+                session.MaxCapacity = dto.MaxCapacity;
 
             await _db.SaveChangesAsync();
             return await GetByIdAsync(session.Id, null);
         }
 
         // ── Update session status (Admin) ─────────────────────────
-        public async Task<MessageResponseDto> UpdateStatusAsync(Guid id, string status)
+        // Can optionally update dates when marking as Upcoming
+        public async Task<MessageResponseDto> UpdateStatusAsync(Guid id, UpdateSessionStatusDto dto)
         {
             var session = await _db.Sessions.FindAsync(id)
                 ?? throw new KeyNotFoundException("Session not found.");
 
-            if (!Enum.TryParse<SessionStatus>(status, true, out var parsed))
-                throw new ArgumentException($"Invalid status. Valid: Scheduled, Live, Completed, Cancelled");
+            var parentEvent = await _db.Events.FindAsync(dto.EventId);
+            if (parentEvent == null)
+                throw new KeyNotFoundException("Event not found.");
+
+            if (dto.StartTime < parentEvent.StartDate || dto.EndTime > parentEvent.EndDate)
+            {
+                throw new ArgumentException(
+                    $"Session must be scheduled within the event's dates " +
+                    $"({parentEvent.StartDate:g} – {parentEvent.EndDate:g}).");
+            }
+
+            if (string.IsNullOrWhiteSpace(dto.Status))
+                throw new ArgumentException("Status is required");
+
+            if (!Enum.TryParse<SessionStatus>(dto.Status, true, out var parsed))
+                throw new ArgumentException($"Invalid status. Valid: Upcoming, Live, Completed, Cancelled");
+
+            // If dates provided, validate and update them
+            if (dto.StartTime.HasValue && dto.EndTime.HasValue)
+            {
+                var now = DateTime.UtcNow;
+                if (dto.StartTime >= dto.EndTime)
+                    throw new ArgumentException("Start time must be before end time.");
+                else if (dto.Status == "Upcoming" && !(dto.StartTime > now && dto.EndTime > now))
+                    throw new ArgumentException("Start and end times must be in the future.");
+                else if (dto.Status == "Live" && !(dto.StartTime <= now && dto.EndTime > now))
+                    throw new ArgumentException("Start time must be before end time.");
+
+                session.StartTime = dto.StartTime.Value;
+                session.EndTime = dto.EndTime.Value;
+            }
 
             session.Status = parsed;
             await _db.SaveChangesAsync();
@@ -264,11 +446,75 @@ namespace EventPlatform.Infrastructure.Services
                 .FirstOrDefaultAsync(s => s.Id == id)
                 ?? throw new KeyNotFoundException("Session not found.");
 
+            var now = DateTime.UtcNow;
+            var sessionStatus = GetDynamicStatus(session);
+
+            if (sessionStatus  == SessionStatus.Cancelled || sessionStatus == SessionStatus.Completed || sessionStatus == SessionStatus.Live)
+                throw new InvalidOperationException(
+                    $"Cannot delete an event that is {sessionStatus}. Archive it instead if you need to hide it.");
+
             // Reuse the EXACT same cascade logic EventService uses —
             // defined once in SessionCascadeHelper, never duplicated
             SessionCascadeHelper.MarkSessionDeleted(session);
 
             await _db.SaveChangesAsync();
+        }
+
+        // ── Locate session in paginated list ───────────────────────
+        public async Task<SessionLocateResultDto?> LocateSessionAsync(
+    Guid eventId, Guid sessionId, string status, int pageSize)
+        {
+            pageSize = Math.Clamp(pageSize, 1, 50);
+
+            var target = await _db.Sessions
+                .Where(s => s.Id == sessionId && s.EventId == eventId)
+                .Select(s => new { s.Id, s.StartTime, s.EndTime, s.Status })
+                .FirstOrDefaultAsync();
+
+            if (target == null)
+                return null;
+
+            var query = _db.Sessions
+                .Where(s => s.EventId == eventId)
+                .OrderBy(s => s.StartTime)
+                .ThenBy(s => s.Title)
+                .AsNoTracking();
+
+            // Must mirror GetByEventAsync's status filter exactly.
+            if (!string.IsNullOrEmpty(status))
+            {
+                var now = DateTime.UtcNow;
+                if (status == "upcoming")
+                {
+                    query = query.Where(e => e.StartTime > now && e.Status != SessionStatus.Cancelled);
+                }
+                if (status == "past")
+                {
+                    query = query.Where(e => e.EndTime < now && e.Status != SessionStatus.Cancelled);
+                }
+                if (status == "live")
+                {
+                    query = query.Where(e => e.StartTime <= now && e.EndTime >= now && e.Status != SessionStatus.Cancelled);
+                }
+                if (status == "cancelled")
+                {
+                    query = query.Where(e => e.Status == SessionStatus.Cancelled);
+                }
+            }
+
+            // Must mirror GetByEventAsync's sort key (OrderBy StartTime).
+            var countBefore = await query
+                .Where(s => s.StartTime < target.StartTime)
+                .CountAsync();
+
+            var page = (countBefore / pageSize) + 1;
+
+            return new SessionLocateResultDto
+            {
+                Page = page,
+                PageSize = pageSize,
+                SessionId = target.Id
+            };
         }
 
         // ── Mapping helper ────────────────────────────────────────
@@ -277,6 +523,8 @@ namespace EventPlatform.Infrastructure.Services
             Id = s.Id,
             EventId = s.EventId,
             EventTitle = s.Event?.Title ?? string.Empty,
+            EventStartDate = s.Event?.StartDate,
+            EventEndDate = s.Event?.EndDate,
             SpeakerId = s.SpeakerId,
             SpeakerName = s.Speaker?.User?.Name,
             SpeakerCompany = s.Speaker?.Company,
@@ -314,7 +562,7 @@ namespace EventPlatform.Infrastructure.Services
 
             // Session hasn't started yet
             if (now < session.StartTime)
-                return SessionStatus.Scheduled;
+                return SessionStatus.Upcoming;
 
             // Session is currently running
             if (now >= session.StartTime && now <= session.EndTime)

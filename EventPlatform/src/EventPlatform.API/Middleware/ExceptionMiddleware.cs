@@ -2,6 +2,7 @@
 using Microsoft.Extensions.FileSystemGlobbing;
 using System.Net;
 using System.Text.Json;
+using EventPlatform.Application.CustomExceptions;
 
 namespace EventPlatform.API.Middleware
 {
@@ -46,13 +47,18 @@ namespace EventPlatform.API.Middleware
                 InvalidOperationException => (HttpStatusCode.Conflict, ex.Message),
                 ArgumentException => (HttpStatusCode.BadRequest, ex.Message),
                 UnauthorizedAccessException => (HttpStatusCode.Unauthorized, ex.Message),
+                SessionDateConflictException => (HttpStatusCode.Conflict, ex.Message),
                 _ => (HttpStatusCode.InternalServerError, "An unexpected error occurred.")
             };
 
             context.Response.ContentType = "application/json";
             context.Response.StatusCode = (int)status;
 
-            var json = JsonSerializer.Serialize(new { message, status = (int)status });
+            object payload = ex is SessionDateConflictException sdce
+                ? new { message, status = (int)status, conflictingSessions = sdce.ConflictingSessions }
+                : new { message, status = (int)status };
+
+            var json = JsonSerializer.Serialize(payload);
             return context.Response.WriteAsync(json);
         }
     }

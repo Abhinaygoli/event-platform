@@ -16,5 +16,7 @@ namespace EventPlatform.Application.DTOs.Sessions
         public DateTime EndTime { get; set; }
         public string? Room { get; set; }
         public int MaxCapacity { get; set; } = 100;
+
+        public Guid EventId { get; set; }
     }
 }

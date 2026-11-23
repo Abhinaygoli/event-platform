@@ -515,13 +515,50 @@ body {
     flex-shrink: 0;
 }
 
+.toast-action,
 .toast-close {
+    cursor: pointer;
+    user-select: none;
+}
+
+.toast-close{
     margin-left: auto;
     color: var(--text-muted);
     cursor: pointer;
     font-size: 18px;
     flex-shrink: 0;
 }
+
+.toast-action {
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    margin-left: 8px;
+    white-space: nowrap;
+}
+
+    .toast-action:hover {
+        opacity: 0.8;
+    }
+
+.toast-close:hover {
+    opacity: 1;
+}
+
+/* Info toast type — matches success/error/warning pattern */
+.toast.info {
+    background-color: #eff6ff; /* light blue */
+    border-left: 4px solid #3b82f6;
+    color: #1e3a8a;
+}
+
+    .toast.info .toast-icon {
+        color: #3b82f6;
+    }
+
+    .toast.info .toast-action {
+        color: #1d4ed8;
+    }
 
 @keyframes slideUp {
     from {

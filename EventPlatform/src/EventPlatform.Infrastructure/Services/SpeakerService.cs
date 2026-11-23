@@ -63,6 +63,24 @@ namespace EventPlatform.Infrastructure.Services
             if (await _db.Speakers.AnyAsync(s => s.UserId == userId))
                 throw new InvalidOperationException("Speaker profile already exists.");
 
+            var missingFields = new List<string>();
+
+            if (string.IsNullOrWhiteSpace(dto.Bio))
+                missingFields.Add("Bio");
+
+            if (string.IsNullOrWhiteSpace(dto.Company))
+                missingFields.Add("Company");
+
+            if (string.IsNullOrWhiteSpace(dto.Designation))
+                missingFields.Add("Designation");
+
+            if (missingFields.Any())
+            {
+                throw new ArgumentException(
+                    $"Please fill in the following required field(s): {string.Join(", ", missingFields)}.",
+                    nameof(dto));
+            }
+
             var speaker = new Speaker
             {
                 UserId = userId,
@@ -83,6 +101,24 @@ namespace EventPlatform.Infrastructure.Services
             var speaker = await _db.Speakers
                 .FirstOrDefaultAsync(s => s.UserId == userId)
                 ?? throw new KeyNotFoundException("Speaker profile not found.");
+
+            var missingFields = new List<string>();
+
+            if (string.IsNullOrWhiteSpace(dto.Bio))
+                missingFields.Add("Bio");
+
+            if (string.IsNullOrWhiteSpace(dto.Company))
+                missingFields.Add("Company");
+
+            if (string.IsNullOrWhiteSpace(dto.Designation))
+                missingFields.Add("Designation");
+
+            if (missingFields.Any())
+            {
+                throw new ArgumentException(
+                    $"Please fill in the following required field(s): {string.Join(", ", missingFields)}.",
+                    nameof(dto));
+            }
 
             speaker.Bio = dto.Bio;
             speaker.Company = dto.Company;

@@ -11,10 +11,16 @@ namespace EventPlatform.Application.DTOs.Common
         public List<T> Items { get; set; } = new();
         public int TotalCount { get; set; }
 
+        public int CurrentCount { get; set; }
+
         public int SessionsCount { get; set; } // optional, for events listing
+
+        public int AttendeeCount { get; set; } // optional, for events listing
+
+        public int RegisteredEventCount { get; set; } // optional, for user dashboard
         public int Page { get; set; }
         public int PageSize { get; set; }
-        public int TotalPages => (int)Math.Ceiling(TotalCount / (double)PageSize);
+        public int TotalPages { get; set; }
         public bool HasNext => Page < TotalPages;
         public bool HasPrev => Page > 1;
     }

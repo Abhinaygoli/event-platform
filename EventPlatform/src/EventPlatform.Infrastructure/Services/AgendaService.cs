@@ -21,17 +21,11 @@ namespace EventPlatform.Infrastructure.Services
             _db = db;
         }
 
-        public async Task<List<AgendaItemResponseDto>> GetMyAgendaAsync(Guid userId)
+        public async Task<List<AgendaItemResponseDto>> GetMyAgendaAsync(Guid userId, DateTime fromUtc, DateTime toUtc, Guid? eventId)
         {
-            return await _db.AgendaItems
-                .Include(a => a.Session)
-                    .ThenInclude(s => s.Event)
-                .Include(a => a.Session)
-                    .ThenInclude(s => s.Speaker)
-                        .ThenInclude(sp => sp!.User)
-                .Where(a => a.UserId == userId)
+            return await UserAgenda(userId, eventId)
+                .Where(a => a.Session.StartTime >= fromUtc && a.Session.StartTime < toUtc)
                 .OrderBy(a => a.Session.StartTime)
-                .AsNoTracking()
                 .Select(a => new AgendaItemResponseDto
                 {
                     Id = a.Id,
@@ -42,10 +36,54 @@ namespace EventPlatform.Infrastructure.Services
                     EndTime = a.Session.EndTime,
                     Room = a.Session.Room,
                     SpeakerName = a.Session.Speaker != null ? a.Session.Speaker.User.Name : null,
-                    Status = a.Session.Status.ToString(),
+                    Status = a.Session.Status.ToString(),   // optional now; the UI computes status from dates
                     AddedAt = a.AddedAt
                 })
                 .ToListAsync();
+        }
+
+        public async Task<List<AgendaDaySummaryDto>> GetAgendaDaysAsync(Guid userId, int tzOffsetMinutes, Guid? eventId)
+        {
+            var rows = await UserAgenda(userId, eventId)
+                .GroupBy(a => a.Session.StartTime.AddMinutes(tzOffsetMinutes).Date)   // group by the user's local day
+                .Select(g => new { Day = g.Key, Count = g.Count(), LastEnd = g.Max(a => a.Session.EndTime) })
+                .OrderBy(x => x.Day)
+                .ToListAsync();
+
+            return rows.Select(r => new AgendaDaySummaryDto(
+                r.Day.ToString("yyyy-MM-dd"), r.Count,
+                DateTime.SpecifyKind(r.LastEnd, DateTimeKind.Utc))).ToList();
+        }
+
+        public async Task<List<AgendaEventOptionDto>> GetAgendaEventsAsync(Guid userId)
+        {
+            // Fetch registrations and events
+            var events = await _db.Registrations.AsNoTracking()
+                .Where(r => r.UserId == userId)
+                .Select(r => new { r.EventId, r.Event.Title, r.Event.StartDate, r.Event.EndDate })
+                .Distinct()
+                .OrderBy(e => e.StartDate)
+                .ToListAsync();
+
+            // Fetch agenda items count for this user
+            //Instead of fetching session from _db we have already include session in agenda item so we can use that to get event id and count of agenda items for each event
+
+            var agendaItemCounts = await _db.AgendaItems.AsNoTracking()
+                .Where(a => a.UserId == userId)
+                .GroupBy(a => a.Session.EventId)
+                .Select(g => new { EventId = g.Key, Count = g.Count() })
+                .ToListAsync();
+
+            var countDict = agendaItemCounts.ToDictionary(x => x.EventId, x => x.Count);
+
+            // Build result DTOs
+            return events.Select(e => new AgendaEventOptionDto(
+                e.EventId,
+                e.Title,
+                e.StartDate,
+                e.EndDate,
+                countDict.GetValueOrDefault(e.EventId, 0)
+            )).ToList();
         }
 
         public async Task<MessageResponseDto> AddToAgendaAsync(Guid sessionId, Guid userId)
@@ -86,5 +124,9 @@ namespace EventPlatform.Infrastructure.Services
             await _db.SaveChangesAsync();
             return new MessageResponseDto("Session removed from your agenda.");
         }
+
+        private IQueryable<AgendaItem> UserAgenda(Guid userId, Guid? eventId) =>
+            _db.AgendaItems.AsNoTracking()
+                .Where(a => a.UserId == userId && (eventId == null || a.Session.EventId == eventId));
     }
 }

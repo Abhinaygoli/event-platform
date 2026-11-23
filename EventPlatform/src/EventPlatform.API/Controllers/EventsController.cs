@@ -1,6 +1,7 @@
 ﻿using EventPlatform.API.Extensions;
 using EventPlatform.Application.DTOs.Events;
 using EventPlatform.Application.Interfaces;
+using EventPlatform.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -18,20 +19,39 @@ namespace EventPlatform.API.Controllers
         public async Task<IActionResult> GetAll(
             [FromQuery] string? status,
             [FromQuery] int page = 1,
-            [FromQuery] int pageSize = 10)
+            [FromQuery] int pageSize = 10,
+            [FromQuery] string? searchKey = null)
         {
             var userId = User.GetUserIdOrNull();
-            var result = await _eventService.GetAllAsync(page, pageSize, userId, status);
+            var result = await _eventService.GetAllAsync(page, pageSize, userId, status, searchKey);
             return Ok(result);
         }
 
-        /// <summary>Get all event summaries (public)</summary>
-        [HttpGet("getallsummaries")]
-        public async Task<IActionResult> GetAllSummariesAsync()
+        /// <summary>Get registered events for current attendee (Attendee only, paged)</summary>
+        [HttpGet("my-registrations")]
+        [Authorize(Roles = "Attendee")]
+        public async Task<IActionResult> GetMyRegisteredEvents(
+            [FromQuery] string? status,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 10,
+            [FromQuery] string? searchKey = null)
         {
-            var result = await _eventService.GetAllSummariesAsync();
-            return Ok(result);
-        } 
+            try
+            {
+                var userId = User.GetUserId();
+                var result = await _eventService.GetAttendeeRegisteredEventsAsync(page, pageSize, userId, status, searchKey);
+                return Ok(result);
+            }
+            catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+        }
+
+        /// <summary>Get all event summaries (public)</summary>
+        //[HttpGet("getallsummaries")]
+        //public async Task<IActionResult> GetAllSummariesAsync()
+        //{
+        //    var result = await _eventService.GetAllSummariesAsync();
+        //    return Ok(result);
+        //} 
 
         /// <summary>Get event by ID (public)</summary>
         [HttpGet("{id:guid}")]
@@ -115,6 +135,22 @@ namespace EventPlatform.API.Controllers
                 return Ok(result);
             }
             catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+        }
+
+        /// <summary>Locate events in paginated list (public)</summary>
+        [HttpGet("locate")]
+        public async Task<IActionResult> LocateEvents(
+            [FromQuery] Guid eventId,
+            [FromQuery] string status,
+            [FromQuery] int pageSize = 5,
+            [FromQuery] string searchKey = "")
+        {
+            var result = await _eventService.LocateEventsAsync(eventId, status, pageSize, searchKey);
+
+            if (result == null)
+                return NotFound(new { message = "Session not found." });
+
+            return Ok(result);
         }
     }
 }

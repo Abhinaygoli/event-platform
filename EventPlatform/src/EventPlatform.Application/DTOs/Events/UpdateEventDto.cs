@@ -14,5 +14,7 @@ namespace EventPlatform.Application.DTOs.Events
         public DateTime EndDate { get; set; }
         public string? Location { get; set; }
         public string? BannerUrl { get; set; }
+
+        public bool ForceResolveSessionConflicts { get; set; }
     }
 }

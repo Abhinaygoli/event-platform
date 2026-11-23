@@ -5,7 +5,11 @@
 // =============================================================
 
 const API_BASE = '';  // empty = same origin (your Render URL)
-
+// Role the current PAGE was loaded for — used to detect changes
+// Set on every dashboard page's DOMContentLoaded after auth check
+let _pageRole = null;
+// ── Cross-tab state tracking ────────────────────────────────
+let _authStateChanged = false;  // flag: auth changed while tab was hidden
 // ── Token helpers ─────────────────────────────────────────────
 const Auth = {
     setTokens(data) {
@@ -29,15 +33,16 @@ const Auth = {
     },
     redirectByRole() {
         const role = Auth.getRole();
-        if (role === 'Admin') { window.location.href = '/dashboard-admin.html'; return; }
-        if (role === 'Speaker') { window.location.href = '/dashboard-speaker.html'; return; }
-        if (role === 'Attendee') { window.location.href = '/dashboard-attendee.html'; return; }
-        window.location.href = '/';
+        location.replace(role ? Router.dashboardFor(role) : '/');
+    },
+    redirectAfterLogin() {
+        location.replace(Router.safeReturnUrl() || Router.dashboardFor(Auth.getRole()));
     },
     requireAuth() {
-        if (!Auth.isLoggedIn()) { window.location.href = '/login.html'; }
+        if (!Auth.isLoggedIn()) location.replace(Router.loginUrl());
     },
-    async logout() {
+    async logout({ expired = false } = {}) {
+        const dest = expired ? Router.loginUrl() : '/login';   // compute before clearing anything
         try {
             // Call server logout first — revokes refresh token in DB
             // and tells browser to delete the HttpOnly cookie
@@ -50,10 +55,37 @@ const Auth = {
             // Even if server call fails, clear local state and redirect
         } finally {
             Auth.clearLocal();
-            window.location.href = '/login.html';
+            location.replace(dest);
         }
     }
 };
+
+// ── 403 handler — role mismatch or permission denied ─────────
+function handle403() {
+    const currentRole = Auth.getRole();
+
+    if (!currentRole || !Auth.isLoggedIn()) {
+        // No valid session at all — send to login
+        showToast('Your session has ended. Please log in again.', 'error');
+        setTimeout(() => {
+            Auth.logout({ expired: true });
+        }, 1500);
+        return;
+    }
+
+    if (_pageRole && _pageRole !== currentRole) {
+        // Role changed in another tab — redirect to correct dashboard
+        showToast(
+            `Account changed to ${currentRole} in another tab. Redirecting…`,
+            'warning'
+        );
+        setTimeout(() => Auth.redirectByRole(), 1800);
+        return;
+    }
+
+    // Same role, just genuinely unauthorised for this action
+    showToast('You do not have permission to perform this action.', 'error');
+}
 
 // ── Check if access token is expired ─────────────────────────
 // Reads the expiry from localStorage and compares to now.
@@ -73,7 +105,7 @@ function isTokenExpired() {
 async function requireAuthWithRefresh() {
     // Step 1: not logged in at all → go to login
     if (!Auth.isLoggedIn()) {
-        window.location.href = '/login.html';
+        location.replace(Router.loginUrl());
         return false;
     }
 
@@ -99,7 +131,7 @@ async function requireAuthWithRefresh() {
     } catch {
         // Refresh failed — session fully expired
         Auth.clearLocal();
-        window.location.href = '/login.html';
+        location.replace(Router.loginUrl());
         return false;
     }
 }
@@ -151,6 +183,12 @@ async function apiFetch(endpoint, options = {}) {
     // First attempt with current access token
     let res = await makeRequest(Auth.getToken());
 
+    // ── 403 Forbidden — role mismatch or permission denied ────
+    if (res.status === 403) {
+        handle403();
+        throw new Error('403');  // stop execution in caller
+    }
+
     // ── 401 interceptor ──────────────────────────────────────
     if (res.status === 401) {
 
@@ -186,7 +224,9 @@ async function apiFetch(endpoint, options = {}) {
             _processQueue(refreshErr, null);
             // Refresh failed — session truly expired — force logout
             showToast('Your session has expired. Please log in again.', 'error');
-            setTimeout(() => Auth.logout(), 1500);
+            setTimeout(() => {
+                Auth.logout({ expired: true });
+            }, 1500);
             throw refreshErr;
 
         } finally {
@@ -198,28 +238,63 @@ async function apiFetch(endpoint, options = {}) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
         const msg = data.message || data.title || `Error ${res.status}`;
-        throw new Error(msg);
+        const error = new Error(msg);
+        error.status = res.status;
+        error.body = data;
+        throw error;
     }
     return data;
 }
 
 // ── Toast notifications ───────────────────────────────────────
-function showToast(message, type = 'success') {
+function showToast(message, type = 'success', options = {}) {
     let container = document.getElementById('toast-container');
     if (!container) {
         container = document.createElement('div');
         container.id = 'toast-container';
         document.body.appendChild(container);
     }
-    const icons = { success: '✓', error: '✕', warning: '⚠' };
+    const icons = { success: '✓', error: '✕', warning: '⚠', info: 'ℹ' };
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
     toast.innerHTML = `
     <span class="toast-icon">${icons[type] || icons.success}</span>
     <span>${message}</span>
-    <span class="toast-close" onclick="this.parentElement.remove()">×</span>`;
+    ${options.actionLabel ? `<span class="toast-action">${options.actionLabel}</span>` : ''}
+    <span class="toast-close">×</span>`;
+
+    const duration = options.duration || (options.actionLabel ? 6000 : 4000);
+
+    let timeoutId = setTimeout(() => toast.remove(), duration);
+
+    // Pause the countdown while the user is hovering/reading, resume on leave.
+    let remaining = duration;
+    let hoverStart = null;
+
+    toast.addEventListener('mouseenter', () => {
+        clearTimeout(timeoutId);
+        hoverStart = Date.now();
+    });
+
+    toast.addEventListener('mouseleave', () => {
+        remaining = Math.max(remaining - (Date.now() - hoverStart), 1000);
+        timeoutId = setTimeout(() => toast.remove(), remaining);
+    });
+
+    toast.querySelector('.toast-close').addEventListener('click', () => {
+        clearTimeout(timeoutId);
+        toast.remove();
+    });
+
+    if (options.actionLabel && typeof options.onAction === 'function') {
+        toast.querySelector('.toast-action').addEventListener('click', () => {
+            clearTimeout(timeoutId);
+            options.onAction();
+            toast.remove();
+        });
+    }
+
     container.appendChild(toast);
-    setTimeout(() => toast.remove(), 4000);
 }
 
 // ── Password visibility toggle ────────────────────────────────
@@ -288,7 +363,7 @@ async function handleLogin(e) {
         });
         Auth.setTokens(data);
         showToast(`Welcome back, ${data.name}!`);
-        setTimeout(() => Auth.redirectByRole(), 1200);
+        setTimeout(() => Auth.redirectAfterLogin(), 1200);
     } catch (err) {
         showToast(err.message, 'error');
         btn.classList.remove('btn-loading');
@@ -320,6 +395,83 @@ async function checkHealth() {
         el.textContent = 'unavailable';
         el.style.color = 'var(--error)';
     }
+}
+
+// ── Cross-tab auth sync ───────────────────────────────────────
+// Browser fires 'storage' event ONLY in OTHER tabs when
+// localStorage is changed — the tab that wrote it does NOT
+// receive this event. Perfect for detecting login/logout
+// changes made in a different tab.
+// We detect the change but DON'T show toast yet (tab is hidden).
+// The visibilitychange listener will show the toast when user switches back.
+window.addEventListener('storage', (event) => {
+    //Only care about our auth keys
+    if (!['ep_access_token', 'ep_user_role'].includes(event.key)) return;
+
+    const newRole = localStorage.getItem('ep_user_role');
+    const hasToken = !!localStorage.getItem('ep_access_token');
+
+    // Mark that auth state has changed (detected in hidden tab)
+    // visibilitychange listener will handle redirect when user switches back
+    if (!hasToken || (newRole && _pageRole && newRole !== _pageRole)) {
+        window._authStateChanged = true;
+    }
+});
+
+// ── Visibility change — re-validate when tab becomes active ──
+// When user switches back to this tab from another app or tab,
+// verify the role hasn't changed while it was in background.
+// THIS is where we show the toast — only when user can see it!
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (!_pageRole) return; // not a dashboard page — skip
+
+    // Check if auth state changed while tab was hidden
+    if (window._authStateChanged) {
+        window._authStateChanged = false; // reset flag
+
+        const currentRole = Auth.getRole();
+        const hasToken = Auth.isLoggedIn();
+
+        if (!hasToken) {
+            showToast('You have been logged out in another tab.', 'warning');
+            setTimeout(() => { Auth.clearLocal(); location.replace(Router.loginUrl()); }, 1500);
+            return;
+        }
+
+        if (currentRole !== _pageRole) {
+            showToast(
+                `Account changed to ${currentRole}. Redirecting to your dashboard…`,
+                'warning'
+            );
+            setTimeout(() => Auth.redirectByRole(), 1800);
+        }
+        return;
+    }
+
+    // Also check on visibility change (in case another tab changed auth while we were hidden)
+    const currentRole = Auth.getRole();
+    const hasToken = Auth.isLoggedIn();
+
+    if (!hasToken) {
+        showToast('You have been logged out. Redirecting to login…', 'warning');
+        setTimeout(() => { Auth.clearLocal(); location.replace(Router.loginUrl()); }, 1500);
+        return;
+    }
+
+    if (currentRole !== _pageRole) {
+        showToast(
+            `Account changed to ${currentRole}. Redirecting to your dashboard…`,
+            'warning'
+        );
+        setTimeout(() => Auth.redirectByRole(), 1800);
+    }
+});
+
+// Sets _pageRole so cross-tab sync and 403 handler can detect
+// role changes correctly. Call AFTER requireAuthWithRefresh().
+function initPageRole() {
+    _pageRole = Auth.getRole();
 }
 
 // Auto-run health check if element exists

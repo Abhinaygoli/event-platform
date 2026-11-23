@@ -21,17 +21,27 @@ namespace EventPlatform.Infrastructure.Services
             _db = db;
         }
 
-        public async Task<List<FavoriteResponseDto>> GetMyFavoritesAsync(Guid userId)
+        public async Task<FavoritesResponseDto> GetMyFavoritesAsync(Guid userId, Guid? eventId)
         {
-            return await _db.Favorites
-                .Include(f => f.Session)
-                    .ThenInclude(s => s.Event)
-                .Include(f => f.Session)
-                    .ThenInclude(s => s.Speaker)
-                        .ThenInclude(sp => sp!.User)
-                .Where(f => f.UserId == userId)
-                .OrderByDescending(f => f.CreatedAt)
-                .AsNoTracking()
+            var mine = _db.Favorites.AsNoTracking().Where(f => f.UserId == userId);
+
+            // Dropdown options: always built from ALL of the user's favorites, ordered by the event's first favorited session
+            var eventRows = await mine
+                .GroupBy(f => new { f.Session.EventId, f.Session.Event.Title })
+                .Select(g => new
+                {
+                    Id = g.Key.EventId,
+                    g.Key.Title,
+                    Count = g.Count(),
+                    First = g.Min(f => f.Session.StartTime)
+                })
+                .OrderBy(x => x.First)
+                .ToListAsync();
+
+            // Items: optionally filtered. No Include() needed, Select() projects only what it uses
+            var items = await mine
+                .Where(f => eventId == null || f.Session.EventId == eventId)
+                .OrderBy(f => f.Session.StartTime)
                 .Select(f => new FavoriteResponseDto
                 {
                     Id = f.Id,
@@ -44,6 +54,13 @@ namespace EventPlatform.Infrastructure.Services
                     CreatedAt = f.CreatedAt
                 })
                 .ToListAsync();
+
+            return new FavoritesResponseDto
+            {
+                TotalCount = eventRows.Sum(e => e.Count),
+                Events = eventRows.Select(e => new FavoriteEventOptionDto { Id = e.Id, Title = e.Title, Count = e.Count }).ToList(),
+                Items = items
+            };
         }
 
         public async Task<MessageResponseDto> AddFavoriteAsync(Guid sessionId, Guid userId)

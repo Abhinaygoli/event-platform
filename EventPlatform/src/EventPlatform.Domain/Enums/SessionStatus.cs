@@ -8,9 +8,16 @@ namespace EventPlatform.Domain.Enums
 {
     public enum SessionStatus
     {
-        Scheduled,
+        Upcoming,
         Live,
         Completed,
         Cancelled
+    }
+
+    public enum EventStatus
+    {
+        Upcoming,
+        Live,
+        Completed
     }
 }

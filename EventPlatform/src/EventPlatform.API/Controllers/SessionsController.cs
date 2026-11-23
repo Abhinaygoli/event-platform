@@ -33,12 +33,12 @@ namespace EventPlatform.API.Controllers
             int pageSize = 20,
             string? status = null)
         {
-            var speakerId =User.GetUserId();
+            var userId = User.GetUserId();
             var result =
                await _sessionService.GetMySessionsAsync(
                    page,
                    pageSize,
-                   speakerId,
+                   userId,
                    status
                );
 
@@ -85,14 +85,14 @@ namespace EventPlatform.API.Controllers
             catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
         }
 
-        /// <summary>Update session status (Admin only) — Scheduled|Live|Completed|Cancelled</summary>
+        /// <summary>Update session status (Admin only) — Upcoming|Live|Completed|Cancelled. Can optionally update dates when changing to Upcoming.</summary>
         [HttpPatch("{id:guid}/status")]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> UpdateStatus(Guid id, [FromBody] UpdateSessionStatusDto dto)
         {
             try
             {
-                return Ok(await _sessionService.UpdateStatusAsync(id, dto.Status));
+                return Ok(await _sessionService.UpdateStatusAsync(id, dto));
             }
             catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
             catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
@@ -109,6 +109,23 @@ namespace EventPlatform.API.Controllers
                 return NoContent();
             }
             catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+        }
+
+
+        /// <summary>Locate session in paginated list (public)</summary>
+        [HttpGet("locate")]
+        public async Task<IActionResult> LocateSession(
+            [FromQuery] Guid eventId,
+            [FromQuery] Guid sessionId,
+            [FromQuery] string status,
+            [FromQuery] int pageSize = 5)
+        {
+            var result = await _sessionService.LocateSessionAsync(eventId, sessionId, status, pageSize);
+
+            if (result == null)
+                return NotFound(new { message = "Session not found." });
+
+            return Ok(result);
         }
     }
 }

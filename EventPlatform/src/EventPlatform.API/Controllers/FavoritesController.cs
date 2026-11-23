@@ -15,10 +15,10 @@ namespace EventPlatform.API.Controllers
 
         /// <summary>Get my favorite sessions</summary>
         [HttpGet]
-        public async Task<IActionResult> GetMyFavorites()
+        public async Task<IActionResult> GetMyFavorites([FromQuery] Guid? eventId)
         {
             var userId = User.GetUserId();
-            return Ok(await _favoriteService.GetMyFavoritesAsync(userId));
+            return Ok(await _favoriteService.GetMyFavoritesAsync(userId, eventId));
         }
 
         /// <summary>Add session to favorites</summary>

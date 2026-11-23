@@ -4,8 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Admin Dashboard — EventPlatform</title>
-    <link rel="stylesheet" href="css/style.css" />
-    <link rel="stylesheet" href="css/dashboard.css" />
+    <link rel="stylesheet" href="/css/style.css" />
+    <link rel="stylesheet" href="/css/dashboard.css" />
+    <link rel="stylesheet" href="/css/dropdown-pagination.css" />
 </head>
 <body>
     <div class="bg-mesh"></div>
@@ -18,18 +19,18 @@
             <a href="/" class="sidebar-logo"><div class="nav-logo-dot"></div>EventPlatform</a>
 
             <div class="sidebar-section">Management</div>
-            <a class="sidebar-link active" onclick="showSection('events')">
+            <a class="sidebar-link" data-link href="/admin/events">
                 <span class="sidebar-icon">📅</span> Events
             </a>
             <!--<a class="sidebar-link" onclick="showSection('sessions')">
                 <span class="sidebar-icon">🎙</span> Sessions
             </a>-->
-            <a class="sidebar-link" onclick="showSection('speakers')">
+            <a class="sidebar-link" data-link href="/admin/speakers">
                 <span class="sidebar-icon">🎤</span> Speakers
             </a>
 
             <div class="sidebar-section">Quick Links</div>
-            <a href="events.html" class="sidebar-link">
+            <a href="/events" class="sidebar-link">
                 <span class="sidebar-icon">🌐</span> Public Events
             </a>
             <a href="/swagger" class="sidebar-link" target="_blank">
@@ -82,18 +83,39 @@
                     <button class="btn btn-primary" onclick="openModal('event-modal')">+ New Event</button>
                 </div>
                 <!--tabs-->
-                <div class="admin-event-tabs">
-                    <button class="admin-event-tab active" data-tab="live">
-                        Live
-                    </button>
+                <div class="page-header">
+                    <div class="admin-event-tabs">
+                        <button class="admin-event-tab active" data-tab="live">Live</button>
+                        <button class="admin-event-tab" data-tab="upcoming">Upcoming</button>
+                        <button class="admin-event-tab" data-tab="past">Past</button>
+                    </div>
+                    <div class="admin-event-search">
+                        <div class="search-input-wrapper">
+                            <input type="text"
+                                   id="admin-event-search-input"
+                                   class="search-input"
+                                   placeholder="Search events by name and description..."
+                                   title="Search events by name and description"
+                                   autocomplete="off" />
+                            <!-- Clear Icon - Hidden until user starts searching -->
+                            <button type="button"
+                                    id="admin-event-clear-btn"
+                                    class="search-clear-btn hidden"
+                                    onclick="clearEventSearch()"
+                                    aria-label="Clear Search"
+                                    title="Clear search">
+                                ✕
+                            </button>
+                        </div>
 
-                    <button class="admin-event-tab" data-tab="upcoming">
-                        Upcoming
-                    </button>
-
-                    <button class="admin-event-tab" data-tab="past">
-                        Past
-                    </button>
+                        <button id="admin-event-search-btn"
+                                class="search-btn"
+                                type="button"
+                                aria-label="Search events"
+                                title="Search events">
+                            🔍
+                        </button>
+                    </div>
                 </div>
                 <div id="admin-events-grid" class="events-grid"></div>
                 <div id="admin-events-pagination"></div>
@@ -115,7 +137,6 @@
                 </div>
                 <div id="admin-sessions-list" class="sessions-list"></div>
             </section>-->
-
             <!-- Speakers Section (hidden by default) -->
             <section id="section-speakers" class="hidden">
                 <div class="page-header">
@@ -140,7 +161,7 @@
             <form class="modal-form" onsubmit="handleCreateEvent(event)" id="create-event-form">
                 <div class="form-group">
                     <label class="form-label">Event Title *</label>
-                    <input id="ev-title" class="form-input" placeholder="e.g. .NET Conf 2025" required />
+                    <input id="ev-title" class="form-input" placeholder="e.g. .NET Conf 2025" />
                 </div>
                 <div class="form-group">
                     <label class="form-label">Description</label>
@@ -149,15 +170,15 @@
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
                     <div class="form-group">
                         <label class="form-label">Start Date *</label>
-                        <input id="ev-start" type="datetime-local" class="form-input" required />
+                        <input id="ev-start" type="datetime-local" class="form-input" />
                     </div>
                     <div class="form-group">
                         <label class="form-label">End Date *</label>
-                        <input id="ev-end" type="datetime-local" class="form-input" required />
+                        <input id="ev-end" type="datetime-local" class="form-input" />
                     </div>
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Location</label>
+                    <label class="form-label">Location *</label>
                     <input id="ev-location" class="form-input" placeholder="e.g. Bengaluru, India" />
                 </div>
                 <div class="form-group">
@@ -187,7 +208,7 @@
                 <div class="form-group">
                     <label class="form-label">Event Title *</label>
                     <input id="edit-ev-title" class="form-input"
-                           placeholder="e.g. .NET Conf 2025" required />
+                           placeholder="e.g. .NET Conf 2025" />
                 </div>
 
                 <div class="form-group">
@@ -199,16 +220,16 @@
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
                     <div class="form-group">
                         <label class="form-label">Start Date *</label>
-                        <input id="edit-ev-start" type="datetime-local" class="form-input" required />
+                        <input id="edit-ev-start" type="datetime-local" class="form-input" />
                     </div>
                     <div class="form-group">
                         <label class="form-label">End Date *</label>
-                        <input id="edit-ev-end" type="datetime-local" class="form-input" required />
+                        <input id="edit-ev-end" type="datetime-local" class="form-input" />
                     </div>
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">Location</label>
+                    <label class="form-label">Location *</label>
                     <input id="edit-ev-location" class="form-input"
                            placeholder="e.g. Bengaluru, India" />
                 </div>
@@ -243,11 +264,14 @@
 
                 <!-- Hidden field to hold session ID -->
                 <input type="hidden" id="edit-session-id" />
+                <input type="hidden" id="edit-session-event-id" />
+                <input type="hidden" id="edit-event-startDate" />
+                <input type="hidden" id="edit-event-endDate" />
 
                 <div class="form-group">
                     <label class="form-label">Session Title *</label>
                     <input id="edit-s-title" class="form-input"
-                           placeholder="e.g. Building APIs with .NET 8" required />
+                           placeholder="e.g. Building APIs with .NET 8" />
                 </div>
 
                 <div class="form-group">
@@ -267,11 +291,11 @@
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
                     <div class="form-group">
                         <label class="form-label">Start Time *</label>
-                        <input id="edit-s-start" type="datetime-local" class="form-input" required />
+                        <input id="edit-s-start" type="datetime-local" class="form-input" />
                     </div>
                     <div class="form-group">
                         <label class="form-label">End Time *</label>
-                        <input id="edit-s-end" type="datetime-local" class="form-input" required />
+                        <input id="edit-s-end" type="datetime-local" class="form-input" />
                     </div>
                 </div>
 
@@ -310,95 +334,186 @@
     </div>
 
     <div id="toast-container"></div>
-    <script src="js/auth.js"></script>
-    <script src="js/events.js"></script>
-    <script src="js/sessions.js"></script>
+    <script src="/js/auth.js"></script>
+    <script src="/js/router.js"></script>
+    <script src="/js/confirm-modal.js"></script>
+    <script src="/js/pagination.js"></script>
+    <script src="/js/dropdown.js"></script>
+    <script src="/js/smart-removal.js"></script>
+    <script src="/js/events.js"></script>
+    <script src="/js/sessions.js"></script>
+    <script src="/js/common.js"></script>
+    <script src="/js/dashboard-admin.js"></script>
     <script>
-        document.addEventListener('DOMContentLoaded', async () => {
-            //Auth.requireAuth();
-            const ok = await requireAuthWithRefresh();
-            if (!ok) return;
-            if (Auth.getRole() !== 'Admin') { Auth.redirectByRole(); return; }
+        //document.addEventListener('DOMContentLoaded', async () => {
+        //    //Auth.requireAuth();
+        //    const ok = await requireAuthWithRefresh();
+        //    if (!ok) return;
+        //    if (Auth.getRole() !== 'Admin') { Auth.redirectByRole(); return; }
+        //    initPageRole();   // stores 'Admin' in _pageRole
+        //    document.getElementById('admin-name').textContent = Auth.getName();
+        //    document.getElementById('admin-avatar').textContent = Auth.getName()?.charAt(0)?.toUpperCase() || 'A';
 
-            document.getElementById('admin-name').textContent = Auth.getName();
-            document.getElementById('admin-avatar').textContent = Auth.getName()?.charAt(0)?.toUpperCase() || 'A';
+        //    loadAdminDashboard(page = 1, pageSize = 12, status = "live", searchKey = "");
+        //    loadAdminSpeakers();
+        //    //loadEventNamesinSessionTab();
+        //});
 
-            loadAdminDashboard(1, "live");
-            loadAdminSpeakers();
-            //loadEventNamesinSessionTab();
-        });
+        //async function loadAdminDashboard(page, pageSize, status, searchKey) {
+        //    const grid = document.getElementById('admin-events-grid');
+        //    grid.innerHTML = `<div class="loading-spinner"></div>`;
 
-        async function loadAdminDashboard(page, status) {
-            const grid = document.getElementById('admin-events-grid');
-            grid.innerHTML = `<div class="loading-spinner"></div>`;
-            // Load events into grid
-            const data = await apiFetch(`/api/events?page=${page}&pageSize=50&status=${status}`).catch(() => ({ items: [], totalCount: 0 }));
-            document.getElementById('stat-events').textContent = data.totalCount || 0;
-            document.getElementById('stat-sessions').textContent = data.sessionsCount || 0;
+        //    try {
+        //        // Store current pagination state
+        //        currentEventsPage = page;
+        //        currentEventsStatus = status;
+        //        currentEventsSearchKey = searchKey;
+        //        currentEventsPageSize = pageSize;
 
-            // render events with admin actions
-            if (!data.items.length) {
-                grid.innerHTML = `<div class="empty-state"><div class="empty-icon">📅</div><h3>No events yet</h3><p>Create your first event above.</p></div>`;
-            } else {
-                grid.innerHTML = data.items.map(ev => `
-                    <div class="event-card card card-glow">
-                      ${ev.bannerUrl
-                        ? `<img src="${ev.bannerUrl}" alt="${ev.title}" class="event-banner"
-                         onclick="window.location.href='event-detail.html?id=${ev.id}'" style="cursor:pointer"/>`
-                        : `<div class="event-banner-placeholder"
-                         onclick="window.location.href='event-detail.html?id=${ev.id}'"
-                         style="cursor:pointer"></div>`}
-                      <div class="event-card-body">
-                        <div class="event-meta"><span class="badge badge-accent">${formatDate(ev.startDate)}</span></div>
-                         <h3 class="event-title" onclick="window.location.href='event-detail.html?id=${ev.id}'" style="cursor:pointer">${ev.title}</h3>
-                        <div class="event-stats">
-                          <span>📋 ${ev.sessionCount} sessions</span>
-                          <span>👥 ${ev.registrationCount} registered</span>
-                        </div>
-                        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-                          <a href="event-detail.html?id=${ev.id}" class="btn btn-ghost btn-sm">Manage Sessions</a>
-                          <button class="btn btn-ghost btn-sm" style="color:var(--error)" onclick="deleteEvent('${ev.id}')">Delete</button>
-                        </div>
-                      </div>
-                    </div>`).join('');
-            }
-        }
+        //        // Load events into grid
+        //        const data = await apiFetch(`/api/events?page=${page}&pageSize=${pageSize}&status=${status}&searchKey=${searchKey}`);
+
+        //        // Handle empty page fallback
+        //        if (data.items.length === 0 && page > 1) {
+        //            return loadAdminDashboard(page - 1, pageSize, status, searchKey);
+        //        }
+
+        //        document.getElementById('stat-events').textContent = data.totalCount || 0;
+        //        document.getElementById('stat-sessions').textContent = data.sessionsCount || 0;
+
+        //        // render events with admin actions
+        //        if (!data.items.length) {
+        //            grid.innerHTML = `<div class="empty-state"><div class="empty-icon">📅</div><h3>No events yet</h3><p>Create your first event above.</p></div>`;
+        //        } else {
+        //            grid.innerHTML = data.items.map(ev => `
+        //                <div class="event-card card card-glow" data-event-id="${ev.id}">
+        //                  ${ev.bannerUrl
+        //                    ? `<img src="${ev.bannerUrl}" alt="${ev.title}" class="event-banner"
+        //                     onclick="window.location.href='event-detail.html?id=${ev.id}'" style="cursor:pointer"/>`
+        //                    : `<div class="event-banner-placeholder"
+        //                     onclick="window.location.href='event-detail.html?id=${ev.id}'"
+        //                     style="cursor:pointer"></div>`}
+        //                  <div class="event-card-body">
+        //                    <div class="event-meta"><span class="badge badge-accent">${formatDate(ev.startDate)}</span></div>
+        //                     <h3 class="event-title" onclick="window.location.href='event-detail.html?id=${ev.id}'" style="cursor:pointer">${ev.title}</h3>
+        //                     <p class="event-desc" title="${ev.description}">
+        //                      ${ev.description ? truncate(ev.description, 110) : 'No description available.'}
+        //                    </p>
+        //                    <div class="event-stats">
+        //                      <span>📋 ${ev.sessionCount} sessions</span>
+        //                      <span>👥 ${ev.registrationCount} registered</span>
+        //                    </div>
+        //                    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        //                      <a href="event-detail.html?id=${ev.id}" class="btn btn-ghost btn-sm">Manage Sessions</a>
+        //                      <button class="btn btn-ghost btn-sm" onclick="openEditEvent(${JSON.stringify(ev).replace(/"/g, '&quot;')})">Edit</button>
+        //                      <button class="btn btn-ghost btn-sm" style="color:var(--error)" onclick="deleteEvent('${ev.id}', '${grid.id}')">Delete</button>
+        //                    </div>
+        //                  </div>
+        //                </div>`).join('');
+        //        }
+
+        //        // Render pagination
+        //        renderPagination(data, 'admin-events-pagination', (p) => loadAdminDashboard(p, pageSize, status, searchKey), {
+        //            showPageSizeSelector: true,
+        //            showItemCount: true,
+        //            pageSizes: [6, 12, 24, 48],
+        //            onPageSizeChange: (newSize) => loadAdminDashboard(1, newSize, status, searchKey)
+        //        });
+        //    } catch (err) {
+        //        grid.innerHTML = `<div class="error-state">Failed to load events: ${err.message}</div>`;
+        //    }
+        //}
 
         // tab click
-        document.querySelectorAll(".admin-event-tab").forEach(tab => {
-            tab.addEventListener("click", function () {
-                document.querySelectorAll(".admin-event-tab")
-                    .forEach(t => t.classList.remove("active"));
-                this.classList.add("active");
-                loadAdminDashboard(1,this.dataset.tab)
-            });
-        });
+        // document.querySelectorAll(".admin-event-tab").forEach(tab => {
+        //     tab.addEventListener("click", function () {
+        //         document.querySelectorAll(".admin-event-tab").forEach(t => t.classList.remove("active"));
+        //         this.classList.add("active");
+        //         document.getElementById("admin-events-pagination").innerHTML = '';
+        //         let searchKey = document.getElementById('admin-event-search-input')?.value || '';
+        //         loadAdminDashboard(1, 12, this.dataset.tab, searchKey)
+        //     });
+        // });
 
-        async function loadAdminSpeakers() {
-            // Load speakers count
-            const speakers = await apiFetch('/api/speakers').catch(() => []);
-            document.getElementById('stat-speakers').textContent = speakers.length;
-            const grid = document.getElementById('admin-speakers-grid');
-            const select = document.getElementById('edit-s-speaker');
-            if (!speakers.length) {
-                grid.innerHTML = `<div class="empty-state"><div class="empty-icon">🎤</div><h3>No speakers yet</h3></div>`;
-                return;
-            }
-            grid.innerHTML = speakers.map(sp => `
-                  <div class="card" style="padding:20px;display:flex;gap:14px;align-items:flex-start">
-                    ${sp.photoUrl
-                    ? `<img src="${sp.photoUrl}" style="width:48px;height:48px;border-radius:50%;object-fit:cover;flex-shrink:0"/>`
-                    : `<div class="avatar" style="width:48px;height:48px;font-size:18px">${sp.name.charAt(0)}</div>`}
-                    <div>
-                      <div style="font-weight:600;font-size:15px">${sp.name}</div>
-                      ${sp.designation ? `<div style="font-size:12px;color:var(--text-muted)">${sp.designation}</div>` : ''}
-                      ${sp.company ? `<div style="font-size:12px;color:var(--text-secondary)">${sp.company}</div>` : ''}
-                      <div style="font-size:11px;color:var(--text-muted);margin-top:4px">🎙 ${sp.sessionCount} sessions</div>
-                    </div>
-                  </div>`).join('');
-            select.innerHTML = `<option value="">No speaker</option>` +
-                speakers.map(sp => `<option value="${sp.id}">${sp.name}${sp.company ? ` (${sp.company})` : ''}</option>`).join('');
-        }
+        //let searchKeyHit;
+        ////search input / button handlers (click and Enter)
+        //const adminSearchInput = document.getElementById('admin-event-search-input');
+        //const adminSearchBtn = document.getElementById('admin-event-search-btn');
+        //const adminClearBtn = document.getElementById('admin-event-clear-btn');
+
+        //function getActiveAdminTab() {
+        //    const t = document.querySelector('.admin-event-tab.active');
+        //    return t ? t.dataset.tab : 'live';
+        //}
+
+        // Clear search function
+        // function clearEventSearch() {
+        //     adminSearchInput.value = '';
+        //     adminClearBtn.classList.add('hidden');
+        //     if (searchKeyHit) {
+        //         loadAdminDashboard(page = 1, pageSize = 12, getActiveAdminTab(), searchKey = '');
+        //         searchKeyHit = false;
+        //     }
+        //     adminSearchInput.focus();
+        // }
+
+        // Update clear button visibility on input
+        // if (adminSearchInput) {
+        //     adminSearchInput.addEventListener('input', (e) => {
+        //         if (e.target.value.trim().length > 0) {
+        //             adminClearBtn.classList.remove('hidden');
+        //         } else {
+        //             adminClearBtn.classList.add('hidden');
+        //         }
+        //     });
+        // }
+
+        // // Search button click handler
+        // if (adminSearchBtn) {
+        //     adminSearchBtn.addEventListener('click', () => {
+        //         const searchKey = adminSearchInput?.value || '';
+        //         loadAdminDashboard(page = 1, pageSize = 12, getActiveAdminTab(), searchKey);
+        //         searchKeyHit = true;
+        //     });
+        // }
+
+        // // Enter key handler for search input
+        // if (adminSearchInput) {
+        //     adminSearchInput.addEventListener('keydown', (e) => {
+        //         if (e.key === 'Enter') {
+        //             e.preventDefault();
+        //             const searchKey = adminSearchInput.value || '';
+        //             loadAdminDashboard(page = 1, pageSize = 12, getActiveAdminTab(), searchKey);
+        //             searchKeyHit = true;
+        //         }
+        //     });
+        // }
+
+        //async function loadAdminSpeakers() {
+        //    // Load speakers count
+        //    const speakers = await apiFetch('/api/speakers').catch(() => []);
+        //    document.getElementById('stat-speakers').textContent = speakers.length;
+        //    const grid = document.getElementById('admin-speakers-grid');
+        //    const select = document.getElementById('edit-s-speaker');
+        //    if (!speakers.length) {
+        //        grid.innerHTML = `<div class="empty-state"><div class="empty-icon">🎤</div><h3>No speakers yet</h3></div>`;
+        //        return;
+        //    }
+        //    grid.innerHTML = speakers.map(sp => `
+        //                  <div class="card" style="padding:20px;display:flex;gap:14px;align-items:flex-start">
+        //                    ${sp.photoUrl
+        //            ? `<img src="${sp.photoUrl}" style="width:48px;height:48px;border-radius:50%;object-fit:cover;flex-shrink:0"/>`
+        //            : `<div class="avatar" style="width:48px;height:48px;font-size:18px">${sp.name.charAt(0)}</div>`}
+        //                    <div>
+        //                      <div style="font-weight:600;font-size:15px">${sp.name}</div>
+        //                      ${sp.designation ? `<div style="font-size:12px;color:var(--text-muted)">${sp.designation}</div>` : ''}
+        //                      ${sp.company ? `<div style="font-size:12px;color:var(--text-secondary)">${sp.company}</div>` : ''}
+        //                      <div style="font-size:11px;color:var(--text-muted);margin-top:4px">🎙 ${sp.sessionCount} sessions</div>
+        //                    </div>
+        //                  </div>`).join('');
+        //    select.innerHTML = `<option value="">No speaker</option>` +
+        //        speakers.map(sp => `<option value="${sp.id}">${sp.name}${sp.company ? ` (${sp.company})` : ''}</option>`).join('');
+        //}
 
         // async function loadEventNamesinSessionTab() {
         //     const eventSummaries = await apiFetch('/api/events/getallsummaries').catch(() => ({ items: [] }));
@@ -412,21 +527,21 @@
         //         });
         //     }
         // }
-        function showSection(name) {
-            ['events', 'speakers'].forEach(s => {
-                document.getElementById(`section-${s}`).classList.toggle('hidden', s !== name);
-            });
-            document.querySelectorAll('.sidebar-link').forEach((el, i) => {
-                el.classList.toggle('active', i === ['events', 'speakers'].indexOf(name));
-            });
-        }
+        //function showSection(name) {
+        //    ['events', 'speakers'].forEach(s => {
+        //        document.getElementById(`section-${s}`).classList.toggle('hidden', s !== name);
+        //    });
+        //    document.querySelectorAll('.sidebar-link').forEach((el, i) => {
+        //        el.classList.toggle('active', i === ['events', 'speakers'].indexOf(name));
+        //    });
+        //}
 
-        // Override loadEvents to use admin grid
-        const _origLoadEvents = loadEvents;
-        window.loadEvents = function (page, status) {
-            // reload admin dashboard instead
-            loadAdminDashboard(page, status);
-        };
+        //// Override loadEvents to use admin grid
+        //const _origLoadEvents = loadEvents;
+        //window.loadEvents = function (page, pageSize, status, searchKey) {
+        //    // reload admin dashboard instead
+        //    loadAdminDashboard(page, pageSize, status, searchKey);
+        //};
     </script>
 </body>
 </html>

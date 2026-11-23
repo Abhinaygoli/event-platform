@@ -110,7 +110,7 @@ builder.Services.AddCors(options =>
                 "https://localhost:5001",
                 "https://localhost:7001",
                 "https://localhost:7290",
-                "https://event-platform-api-p117.onrender.com" // ← your Render URL
+                "https://event-platform-api-p117.onrender.com" // ← Render URL
             )
         .AllowAnyMethod()
         .AllowAnyHeader()
@@ -121,7 +121,7 @@ builder.Services.AddCors(options =>
 builder.Services.AddSignalR();
 
 var app = builder.Build();
-
+app.UseHttpsRedirection();
 //Auto-run EF Migrations on startup
 using (var scope = app.Services.CreateScope())
 {
@@ -155,7 +155,11 @@ app.UseSwaggerUI(c =>
     c.RoutePrefix = "swagger"; // access at /swagger
 });
 
+//Old .html URLs(convert old copy pasted URLS) -> clean URLs (must be before static files)
+app.UseMiddleware<LegacyHtmlRedirectMiddleware>();
+
 app.UseStaticFiles();           // serve wwwroot (HTML/CSS/JS)
+app.UseRouting();              // route requests to controllers and hubs
 app.UseCors("AllowAll");
 app.UseAuthentication();
 app.UseAuthorization();
@@ -170,8 +174,49 @@ app.MapGet("/health", () => Results.Ok(new
     version = "1.0.0"
 }));
 
+//Stores the mapping of clean URLs to their corresponding HTML files in the wwwroot folder. When a request is made to a clean URL, the server serves the appropriate HTML file.
+foreach (var (url, file) in ClientRoutes.Pages)
+{
+    app.MapGet(url, (HttpContext ctx) => ServeHtml(ctx, file));
+}
+
+//Dashboards: /{prefix} and /{prefix}/anything -> same html file
+//Stores the mapping of dashboard prefixes to their corresponding HTML files in the wwwroot folder. When a request is made to a dashboard URL, the server serves the appropriate HTML file.
+foreach (var (prefix, file) in ClientRoutes.Dashboards)
+{
+    app.MapGet($"/{prefix}", (HttpContext ctx) => ServeHtml(ctx, file));
+    app.MapGet($"/{prefix}/{{**rest}}", (HttpContext ctx) => ServeHtml(ctx, file));
+}
+
+// 5) Everything else: real 404 (JSON-less for /api and for missing assets, HTML page for browsers)
+app.MapFallback((HttpContext ctx) =>
+{
+    var path = ctx.Request.Path.Value ?? string.Empty;
+    var isApi = path.StartsWith("/api", StringComparison.OrdinalIgnoreCase);
+    var isAsset = Path.HasExtension(path) && !path.EndsWith(".html", StringComparison.OrdinalIgnoreCase);
+
+    if (isApi || isAsset)
+    {
+        ctx.Response.StatusCode = StatusCodes.Status404NotFound;
+        return Task.CompletedTask;
+    }
+
+    return ServeHtml(ctx, "404.html", StatusCodes.Status404NotFound);
+});
+
 //Fallback: serve index.html for frontend routes
-app.MapFallbackToFile("index.html");
+//app.MapFallbackToFile("index.html");
 
 Log.Information("Event Platform API starting...");
 app.Run();
+
+// Helper method to serve HTML files from wwwroot
+//Runs on Every request and it serves the corresponding HTML file from the wwwroot folder.
+static Task ServeHtml(HttpContext ctx, string file, int status = StatusCodes.Status200OK)
+{
+    var env = ctx.RequestServices.GetRequiredService<IWebHostEnvironment>();
+    ctx.Response.StatusCode = status;
+    ctx.Response.ContentType = "text/html; charset=utf-8";
+    ctx.Response.Headers.CacheControl = "no-cache";   // always revalidate the shell, assets stay cacheable
+    return ctx.Response.SendFileAsync(Path.Combine(env.WebRootPath, file));
+}

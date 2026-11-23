@@ -243,15 +243,15 @@
     flex-shrink: 0;
 }
 
-    .preview-session-dot.live {
+        .preview-session-dot.live {
         background: var(--success);
         box-shadow: 0 0 8px var(--success);
         animation: pulse-dot 1.5s infinite;
     }
 
-    .preview-session-dot.scheduled {
-        background: var(--accent);
-    }
+        .preview-session-dot.upcoming {
+            background: var(--accent);
+        }
 
 .preview-session-info {
     flex: 1;
@@ -459,10 +459,10 @@
     text-align: center;
 }
 
-    .mini-session.scheduled {
-        background: rgba(110,231,247,0.1);
-        color: var(--accent);
-    }
+        .mini-session.upcoming {
+            background: rgba(110,231,247,0.1);
+            color: var(--accent);
+        }
 
     .mini-session.live-s {
         background: rgba(52,211,153,0.15);

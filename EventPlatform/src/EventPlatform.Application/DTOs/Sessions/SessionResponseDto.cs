@@ -28,5 +28,8 @@ namespace EventPlatform.Application.DTOs.Sessions
         public bool IsInAgenda { get; set; }
         public bool IsFavorited { get; set; }
         public DateTime CreatedAt { get; set; }
+
+        public DateTime? EventStartDate { get; set; }
+        public DateTime? EventEndDate { get; set; }
     }
 }

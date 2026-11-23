@@ -1,6 +1,11 @@
 ﻿let currentSessions = [];
+let currentSessionsPage = 1;
+let currentSessionsStatus = '';
+let currentSessionsEventId = '';
+let currentSessionsPageSize = 5;
+
 // ── Load sessions for an event ────────────────────────────────
-async function loadSessionsForEvent(eventId, page = 1, status) {
+async function loadSessionsForEvent(eventId, page = 1, status, pageSize = 5, opts = {}) {
     const container = document.getElementsByClassName('sessions-list')[0];
     const container1 = document.getElementById('sessions-list');
     if (!container) return;
@@ -12,17 +17,43 @@ async function loadSessionsForEvent(eventId, page = 1, status) {
             container.innerHTML = '';
             return;
         }
-        const data = await apiFetch(`/api/sessions?eventId=${eventId}&page=${page}&pageSize=20&status=${status}`);
-        renderSessions(data.items, container);
+
+        const data = await apiFetch(`/api/sessions?eventId=${eventId}&page=${page}&pageSize=${pageSize}&status=${status}`);
+
+        if (opts.onEmptyPageFallback && data.items.length === 0 && page > 1) {
+            return loadSessionsForEvent(eventId, page - 1, status, pageSize, opts);
+        }
+
+        // Store current pagination state for use in delete/remove operations
+        currentSessionsEventId = eventId;
+        currentSessionsPage = page;
+        currentSessionsStatus = status;
+        currentSessionsPageSize = pageSize;
+        if (typeof syncEventSessionsUrl === 'function') syncEventSessionsUrl(status, page, pageSize);
+
+        renderSessions(data.items, data.totalCount, data.attendeeCount, container);
         // currentSessions = data.items;
         // renderSessions(currentSessions,container,"live");
-        renderPagination(data, 'sessions-pagination', (p) => loadSessionsForEvent(eventId, p, status));
+        //renderPagination(data, 'sessions-pagination', (p) => loadSessionsForEvent(eventId, p, status, pageSize), {
+        //    showPageSizeSelector: true,
+        //    showItemCount: true,
+        //    pageSizes: [5, 10, 15, 20],
+        //    onPageSizeChange: (newSize) => loadSessionsForEvent(eventId, 1, status, newSize)
+        //});
+        const urlDriven = typeof goToEventSessionsPage === 'function';
+        renderPagination(data, 'sessions-pagination',
+            (p) => urlDriven ? goToEventSessionsPage(p) : loadSessionsForEvent(eventId, p, status, pageSize), {
+            showPageSizeSelector: true,
+            showItemCount: true,
+            pageSizes: [5, 10, 15, 20],
+            onPageSizeChange: (newSize) => urlDriven ? setEventSessionsPageSize(newSize) : loadSessionsForEvent(eventId, 1, status, newSize)
+        });
     } catch (err) {
-        container.innerHTML = `<div class="error-state">${err.message}</div>`;
+        container.innerHTML = `<div class="error-state">${err.message + eventId + page + status}</div>`;
     }
 }
 
-function renderSessions(sessions, container) {
+function renderSessions(sessions, totalCount, attendeeCount, container) {
     // const now = new Date();
     // const filteredSessions = sessions.filter(s => {
     //     const start = new Date(s.startTime);
@@ -33,7 +64,7 @@ function renderSessions(sessions, container) {
     //         case "live":
     //             return s.status === "Live";
     //         case "upcoming":
-    //             return s.status === "Scheduled";
+    //             return s.status === "Upcoming";
     //         case "past":
     //             return s.status === "Completed";
     //         default:
@@ -42,6 +73,12 @@ function renderSessions(sessions, container) {
 
     //     });
     if (!sessions.length) {
+        // Update stat chips only if they exist (on event-detail page)
+        const sessionCountChip = document.getElementById("session-count-chip");
+        const attendeeCountChip = document.getElementById("attendee-count-chip");
+        if (sessionCountChip) sessionCountChip.innerHTML = `📋 ${totalCount} Sessions`;
+        if (attendeeCountChip) attendeeCountChip.innerHTML = `👥 ${attendeeCount} Attendees`;
+
         container.innerHTML = `<div class="empty-state">
       <div class="empty-icon">🎙</div>
       <h3>No sessions scheduled yet</h3>
@@ -50,8 +87,14 @@ function renderSessions(sessions, container) {
     }
 
     const role = Auth.getRole();
+    // Update stat chips only if they exist (on event-detail page)
+    const sessionCountChip = document.getElementById("session-count-chip");
+    const attendeeCountChip = document.getElementById("attendee-count-chip");
+    if (sessionCountChip) sessionCountChip.innerHTML = `📋 ${totalCount} Sessions`;
+    if (attendeeCountChip) attendeeCountChip.innerHTML = `👥 ${attendeeCount} Attendees`;
+
     container.innerHTML = sessions.map(s => `
-    <div class="session-card card" id="session-${s.id}">
+    <div class="session-card card" id="session-${s.id}" data-session-id="${s.id}">
       <div class="session-header">
         <div class="session-time">
           <span>${formatDateTime(s.startTime)}</span>
@@ -63,7 +106,7 @@ function renderSessions(sessions, container) {
  
       <div class="session-body">
         <h3 class="session-title">${s.title}</h3>
-        ${s.description ? `<p class="session-desc">${truncate(s.description, 120)}</p>` : ''}
+        ${s.description ? `<p class="session-desc" >${truncate(s.description, 300)}</p>` : ''}
  
         <div class="session-meta-row">
           ${s.speakerName ? `<span class="session-speaker">🎤 ${s.speakerName}${s.speakerCompany ? ` · ${s.speakerCompany}` : ''}</span>` : ''}
@@ -85,23 +128,37 @@ function renderSessions(sessions, container) {
  
         ${role === 'Admin' ? `
           <div class="session-actions">
-          ${s.status === 'Completed' || s.status === 'Cancelled' ? ''
-        : `<button class="btn btn-ghost btn-sm" onclick="openEditSession(${JSON.stringify(s).replace(/"/g, '&quot;')})">Edit</button>
-            <button class="btn btn-ghost btn-sm" onclick="deleteSession('${s.id}')">Delete</button>`}
-            ${s.status === 'Scheduled' ?
-            `<select class="status-select" onchange="updateSessionStatus('${s.id}', this.value, '${s.eventId}')">
-              <option value="">Change status</option>
-              <option value="Scheduled">Scheduled</option>
-              <option value="Cancelled">Cancel session</option>
-            </select>` : ''}
+          ${s.status === 'Upcoming' || s.status === 'Live' || s.status === 'Completed'
+        ? `<button class="btn btn-ghost btn-sm" onclick="openEditSession(${JSON.stringify(s).replace(/"/g, '&quot;')}, '${s.eventStartDate}', '${s.eventEndDate}')">Edit</button>`
+                        : ''}
+          ${s.status === 'Upcoming'
+                        ? `<button class="btn btn-ghost btn-sm" onclick="deleteSession('${s.id}')">Delete</button>`
+                        : ''}
+          ${s.status === 'Live' ?
+        `<select class="status-select" id='${s.eventId + s.id}' onchange="updateSessionStatus(${JSON.stringify(s).replace(/"/g, '&quot;')}, this.value, '${s.eventId}', '${s.eventStartDate}', '${s.eventEndDate}')">
+                  <option value="">Change status</option>
+                  <option value="Cancelled">Cancelled</option>
+                </select>` :
+                (s.status === 'Upcoming' ?
+            `<select class="status-select" id='${s.eventId + s.id}' onchange="updateSessionStatus(${JSON.stringify(s).replace(/"/g, '&quot;')}, this.value, '${s.eventId}','${s.eventStartDate}', '${s.eventEndDate}')">
+                  <option value="">Change status</option>
+                  <option value="Live">Live</option>
+                  <option value="Cancelled">Cancelled</option>
+                </select>` : (s.status === 'Cancelled' ?
+                `<select class="status-select" id='${s.eventId + s.id}' onchange="updateSessionStatus(${JSON.stringify(s).replace(/"/g, '&quot;')}, this.value, '${s.eventId}','${s.eventStartDate}', '${s.eventEndDate}')">
+                  <option value="">Change status</option>
+                  <option value="Upcoming">Upcoming</option>
+                </select>` : ''))}
           </div>` : ''}
  
-        ${(role === 'Attendee' || role === 'Speaker') ? `
+        ${(role === 'Attendee') ? `
           <div class="session-actions">
-            <button
+           ${s.status === 'Completed' || s.status === 'Cancelled' ? ''
+           :
+            `<button
               id="agenda-btn-${s.id}"
               class="btn btn-sm ${s.isInAgenda ? 'btn-primary' : 'btn-ghost'}"
-              onclick="toggleAgenda('${s.id}', ${s.isInAgenda}, '${s.eventId}'))">
+              onclick="toggleAgenda('${s.id}', ${s.isInAgenda})">
               ${s.isInAgenda ? '✓ In Agenda' : '+ Agenda'}
             </button>
             <button
@@ -109,36 +166,72 @@ function renderSessions(sessions, container) {
               class="btn btn-sm btn-ghost"
               onclick="toggleFavorite('${s.id}', ${s.isFavorited})">
               ${s.isFavorited ? '❤️' : '🤍'}
-            </button>
+            </button>`}
           </div>` : ''}
       </div>
     </div>
   `).join('');
 }
 
-document.querySelectorAll(".session-tab").forEach(tab => {
-    tab.addEventListener("click", function () {
-        document.querySelectorAll(".session-tab").forEach(t =>t.classList.remove("active"));
-        this.classList.add("active");
-        const eventId = new URLSearchParams(window.location.search).get('id');
-        if (eventId) loadSessionsForEvent(eventId, 1, this.dataset.tab);
-        // renderSessions(currentSessions, document.getElementsByClassName('sessions-list')[0], this.dataset.tab);
-    });
-});
+//document.querySelectorAll(".session-tab").forEach(tab => {
+//    tab.addEventListener("click", function () {
+//        document.querySelectorAll(".session-tab").forEach(t => t.classList.remove("active"));
+//        this.classList.add("active");
+//        document.getElementById("sessions-pagination").innerHTML = ''
+//        const eventId = getCurrentEventId();
+//        if (eventId) loadSessionsForEvent(eventId, 1, this.dataset.tab, currentSessionsPageSize);
+//        // renderSessions(currentSessions, document.getElementsByClassName('sessions-list')[0], this.dataset.tab);
+//    });
+//});
 
 
 // ── Admin: open edit session modal (pre-filled) ───────────────
-function openEditSession(session) {
-    // session is the full SessionResponseDto object passed from renderSessions
+function openEditSession(session, eventStartDate, eventEndDate) {
+    let isPast = session.status === 'Completed' || session.status === 'Cancelled';
+    let isLive = session.status === 'Live';
+    const locked = isLive || isPast;
+
+    let startInput = document.getElementById('edit-s-start');
+    let endInput = document.getElementById('edit-s-end');
+
     // Fill in the edit form fields
     document.getElementById('edit-session-id').value = session.id;
+    document.getElementById('edit-session-event-id').value = session.eventId;
+    document.getElementById('edit-event-startDate').value = eventStartDate;
+    document.getElementById('edit-event-endDate').value = eventEndDate;
     document.getElementById('edit-s-title').value = session.title || '';
     document.getElementById('edit-s-description').value = session.description || '';
     document.getElementById('edit-s-tags').value = session.tags || '';
-    document.getElementById('edit-s-start').value = toLocalDatetimeInput(session.startTime);
-    document.getElementById('edit-s-end').value = toLocalDatetimeInput(session.endTime);
+    startInput.value = toLocalDatetimeInput(session.startTime);
+    endInput.value = toLocalDatetimeInput(session.endTime);
     document.getElementById('edit-s-room').value = session.room || '';
     document.getElementById('edit-s-capacity').value = session.maxCapacity || 100;
+
+    // Stash the original sort-relevant values so we can diff against them on save.
+    const modal = document.getElementById('edit-session-modal');
+    modal.dataset.originalStart = session.startTime;
+    modal.dataset.originalEnd = session.endTime;
+    modal.dataset.originalTitle = session.title || '';
+    modal.dataset.originalRoom = session.room || '';
+    modal.dataset.originalSpeakerId = session.speakerId || '';
+    modal.dataset.originalCapacity = session.maxCapacity ?? 100;
+    modal.dataset.status = session.status;
+
+    startInput.min = toLocalDatetimeInput(eventStartDate);
+    startInput.max = toLocalDatetimeInput(eventEndDate);
+    endInput.min = toLocalDatetimeInput(eventStartDate);
+    endInput.max = toLocalDatetimeInput(eventEndDate);
+
+    window.editSessionDropdown && window.editSessionDropdown.select(session.speakerId || '', session.speakerName || 'Select a speaker...');
+
+    // Disable fields if event is live or past
+    document.getElementById('edit-s-title').disabled = isPast;
+    document.getElementById('edit-s-start').disabled = locked;
+    document.getElementById('edit-s-end').disabled = locked;
+    document.getElementById('edit-s-room').disabled = locked;
+    const capacityInput = document.getElementById('edit-s-capacity');
+    capacityInput.disabled = isPast;
+    capacityInput.min = isLive ? (session.maxCapacity ?? 0) : 0;
 
     // Set speaker dropdown if it has a value
     const speakerSelect = document.getElementById('edit-s-speaker');
@@ -146,6 +239,21 @@ function openEditSession(session) {
         speakerSelect.value = session.speakerId;
     }
 
+    speakerSelect.disabled = locked;
+    const dropdownTrigger = document.getElementsByClassName('dropdown-trigger')[1];
+
+    if (dropdownTrigger) {
+        dropdownTrigger.disabled = locked;
+        if (locked) {
+            let dropdownClear = document.getElementsByClassName('dropdown-clear')[0]
+            dropdownClear.disabled = locked
+            dropdownClear.classList.toggle('dropdown-disabled', locked);
+        }
+        dropdownTrigger.classList.toggle('dropdown-disabled', locked);
+    }
+    if (locked) {
+        showToast(`This session is ${session.status}. Some fields are locked to protect session history.`);
+    }
     openModal('edit-session-modal');
 }
 
@@ -157,17 +265,78 @@ async function handleEditSession(e) {
     btn.disabled = true;
 
     const id = document.getElementById('edit-session-id').value;
+    let title = document.getElementById('edit-s-title').value.trim();
+    let startTime = document.getElementById('edit-s-start').value;
+    let endTime = document.getElementById('edit-s-end').value;
+    let speakerId = document.getElementById('edit-s-speaker').value;
+    let capacity = parseInt(document.getElementById('edit-s-capacity').value);
+    let room = document.getElementById('edit-s-room').value.trim();
+    let eventStartDate = document.getElementById('edit-event-startDate').value;
+    let eventEndDate = document.getElementById('edit-event-endDate').value;
+
+    const newStartUtc = convertLocalToUTC(startTime);
+    const newEndUtc = convertLocalToUTC(endTime);
+
+    let isFormValid = validateSessionForm(title, speakerId, capacity, startTime, endTime, room);
+    if (!isFormValid) {
+        btn.classList.remove('btn-loading');
+        btn.disabled = false;
+        return;
+    }
+
+    const modal = document.getElementById('edit-session-modal');
+    const originalStartTime = modal.dataset.originalStart;
+    const originalEndTime = modal.dataset.originalEnd;
+    const originalTitle = modal.dataset.originalTitle;
+    const originalRoom = modal.dataset.originalRoom;
+    const originalSpeakerId = modal.dataset.originalSpeakerId;
+    const originalCapacity = parseInt(modal.dataset.originalCapacity);
+    const status = modal.dataset.status;
+
+    const guardsPassed = await runSessionEditGuards({
+        status, title, room, speakerId, capacity, newStartUtc, newEndUtc,
+        originalTitle, originalRoom, originalSpeakerId, originalCapacity,
+        originalStartTime, originalEndTime, eventStartDate, eventEndDate
+    });
+
+    if (!guardsPassed) {
+        btn.classList.remove('btn-loading');
+        btn.disabled = false;
+        return;
+    }
+
+    if (new Date(newStartUtc) < new Date(eventStartDate) ||
+        new Date(newEndUtc) > new Date(eventEndDate)) {
+        showToast("Session must fall within the event's dates.", 'error');
+        btn.classList.remove('btn-loading');
+        btn.disabled = false;
+        return;
+    }
+
+    // if (new Date(startTime) < new Date(Date.now())) {
+    //     showToast('Start time cannot be in the past.', 'error');
+    //     btn.classList.remove('btn-loading');
+    //     btn.disabled = false;
+    //     return;
+    // }
+
+    // Grab the pre-edit values stashed when the modal was opened.
+    // const modal = document.getElementById('edit-session-modal');
+    // const originalStartTime = modal.dataset.originalStart;
+    // const originalEndTime = modal.dataset.originalEnd;
 
     try {
+
         const dto = {
-            speakerId: document.getElementById('edit-s-speaker').value || null,
-            title: document.getElementById('edit-s-title').value.trim(),
+            speakerId: speakerId || null,
+            title: title,
             description: document.getElementById('edit-s-description').value.trim(),
             tags: document.getElementById('edit-s-tags').value.trim(),
-            startTime: convertLocalToUTC(document.getElementById('edit-s-start').value),
-            endTime: convertLocalToUTC(document.getElementById('edit-s-end').value),
-            room: document.getElementById('edit-s-room').value.trim(),
-            maxCapacity: parseInt(document.getElementById('edit-s-capacity').value) || 100
+            startTime: newStartUtc,
+            endTime: newEndUtc,
+            room: room,
+            maxCapacity: capacity || 100,
+            eventId: document.getElementById('edit-session-event-id').value
         };
 
         let updatedSession = await apiFetch(`/api/sessions/${id}`, {
@@ -179,11 +348,58 @@ async function handleEditSession(e) {
         closeModal('edit-session-modal');
 
         // Reload sessions for the current event
-        const eventId = new URLSearchParams(window.location.search).get('id');
+        const eventId = getCurrentEventId();
         //let activeTab = getActiveTab('session-tabs', 'session-tab')
+        // applyAdminActiveEventTab('session-tab', activeTab);
+        if (!eventId) return;
+
+        // Did the sort/status-relevant fields actually change?
+        // (Compare as ISO strings — Date equality via getTime() is safer against format drift.)
+        const datesChanged =
+            new Date(newStartUtc).getTime() !== new Date(originalStartTime).getTime() ||
+            new Date(newEndUtc).getTime() !== new Date(originalEndTime).getTime();
+
         let activeTab = getActiveTabByDates(updatedSession.startTime, updatedSession.endTime)
-        applyAdminActiveEventTab('session-tab', activeTab);
-        if (eventId) loadSessionsForEvent(eventId, 1, activeTab);
+
+        if (!datesChanged) {
+            // Sort key untouched — session can't have moved tab or page.
+            // Just refresh the current page (title/room/etc. may have changed in place).
+            loadSessionsForEvent(eventId, currentSessionsPage, currentSessionsStatus, currentSessionsPageSize, {
+                onEmptyPageFallback: true
+            });
+            return;
+        }
+        // Dates changed — it *might* have moved tab and/or page. Locate it.
+        let targetPage = null;
+        try {
+            const loc = await apiFetch(
+                `/api/sessions/locate?eventId=${eventId}&sessionId=${updatedSession.id}&status=${activeTab}&pageSize=${currentSessionsPageSize}`
+            );
+            targetPage = loc.page;
+        } catch (_) {
+            // non-fatal — toast will just be less specific
+        }
+
+        const sameTab = activeTab === currentSessionsStatus;
+        const samePage = targetPage === currentSessionsPage;
+
+        loadSessionsForEvent(eventId, currentSessionsPage, currentSessionsStatus, currentSessionsPageSize, {
+            onEmptyPageFallback: true
+        });
+
+        if (sameTab && samePage) {
+            // Dates changed but landed in the exact same spot — nothing to announce.
+            return;
+        }
+
+        const label = sameTab
+            ? (targetPage ? `Session moved to page ${targetPage} in "${activeTab}"` : `Session moved to a different page in "${activeTab}"`)
+            : (targetPage ? `Session moved to "${activeTab}" (page ${targetPage})` : `Session moved to "${activeTab}"`);
+
+        showToast(label, 'info', {
+            actionLabel: 'View it',
+            onAction: () => jumpToSession(eventId, activeTab, updatedSession.id, currentSessionsPageSize, targetPage)
+        });
 
     } catch (err) {
         showToast(err.message, 'error');
@@ -199,26 +415,97 @@ async function handleCreateSession(e) {
     const btn = document.getElementById('create-session-btn');
     btn.classList.add('btn-loading'); btn.disabled = true;
 
+    //Before creating DTO take all input values and write validations for that
+    let title = document.getElementById('s-title').value.trim();
+    let startTime = document.getElementById('s-start').value;
+    let endTime = document.getElementById('s-end').value;
+    let speakerId = document.getElementById('s-speaker').value;
+    let capacity = parseInt(document.getElementById('s-capacity').value);
+    let room = document.getElementById('s-room').value.trim();
+
+    let eventStartDate = document.getElementById('create-session-event-startDate').value;
+    let eventEndDate = document.getElementById('create-session-event-endDate').value;
+    const newStartUtc = convertLocalToUTC(startTime);
+    const newEndUtc = convertLocalToUTC(endTime);
+
+    // Validate required fields
+    let isFormValid = validateSessionForm(title, speakerId, capacity, startTime, endTime, room);
+    if (!isFormValid) {
+        btn.classList.remove('btn-loading');
+        btn.disabled = false;
+        return;
+    }
+    if (new Date(startTime) < new Date(Date.now())) {
+        showToast('Start time cannot be in the past.', 'error');
+        btn.classList.remove('btn-loading');
+        btn.disabled = false;
+        return;
+    }
+    if (new Date(newStartUtc) < new Date(eventStartDate) ||
+        new Date(newEndUtc) > new Date(eventEndDate)) {
+        showToast("Session must fall within the event's dates.", 'error');
+        btn.classList.remove('btn-loading');
+        btn.disabled = false;
+        return;
+    }
     try {
-        const eventId = new URLSearchParams(window.location.search).get('id');
+        const eventId = getCurrentEventId();
         const dto = {
             eventId,
-            speakerId: document.getElementById('s-speaker').value || null,
-            title: document.getElementById('s-title').value.trim(),
+            speakerId: speakerId || null,
+            title: title,
             description: document.getElementById('s-description').value.trim(),
             tags: document.getElementById('s-tags').value.trim(),
-            startTime: convertLocalToUTC(document.getElementById('s-start').value),
-            endTime: convertLocalToUTC(document.getElementById('s-end').value),
-            room: document.getElementById('s-room').value.trim(),
-            maxCapacity: parseInt(document.getElementById('s-capacity').value) || 100
+            startTime: newStartUtc,
+            endTime: newEndUtc,
+            room: room,
+            maxCapacity: capacity || 100
         };
+
         let createdSession = await apiFetch('/api/sessions', { method: 'POST', body: JSON.stringify(dto) });
         showToast('Session created!');
+        document.getElementById('create-session-form').reset();
+        //reset the speaker dropdown to default
+        if (window.createSessionDropdown) {
+            window.createSessionDropdown.select('', 'Select a speaker...');
+        }
+
         closeModal('session-modal');
         // let activeTab = getActiveTab('session-tabs', 'session-tab')
         let activeTab = getActiveTabByDates(createdSession.startTime, createdSession.endTime)
-        loadSessionsForEvent(eventId, 1, activeTab);
-        applyAdminActiveEventTab('session-tab', activeTab);
+        // Always locate — there's no "original state" to diff against for a brand-new session.
+        let targetPage = null;
+        try {
+            const loc = await apiFetch(
+                `/api/sessions/locate?eventId=${eventId}&sessionId=${createdSession.id}&status=${activeTab}&pageSize=${currentSessionsPageSize}`
+            );
+            targetPage = loc.page;
+        } catch (_) {
+            // non-fatal — toast will just be less specific
+        }
+        const sameTab = activeTab === currentSessionsStatus;
+        const samePage = targetPage === currentSessionsPage;
+
+        // Refresh whatever the admin is currently looking at (new session may now
+        // appear on it, especially if sameTab && samePage).
+        loadSessionsForEvent(eventId, currentSessionsPage, currentSessionsStatus, currentSessionsPageSize, {
+            onEmptyPageFallback: true
+        });
+
+        if (sameTab && samePage) {
+            // It landed right where the admin is already looking — refresh above covers it.
+            return;
+        }
+
+        const label = sameTab
+            ? (targetPage ? `New session added — see it on page ${targetPage}` : `New session added to "${activeTab}"`)
+            : (targetPage ? `New session added to "${activeTab}" (page ${targetPage})` : `New session added to "${activeTab}"`);
+
+        showToast(label, 'info', {
+            actionLabel: 'View it',
+            onAction: () => jumpToSession(eventId, activeTab, createdSession.id, currentSessionsPageSize, targetPage)
+        });
+
     } catch (err) {
         showToast(err.message, 'error');
     } finally {
@@ -228,49 +515,231 @@ async function handleCreateSession(e) {
 
 // ── Admin: delete session ─────────────────────────────────────
 async function deleteSession(id) {
-    if (!confirm('Delete this session? This cannot be undone.')) return;
-    try {
-        await apiFetch(`/api/sessions/${id}`, { method: 'DELETE' });
-        showToast('Session deleted.');
-        document.getElementById(`session-${id}`)?.remove();
-    } catch (err) { showToast(err.message, 'error'); }
+    // Show professional confirmation modal instead of native alert
+    await showDeleteConfirm('Session', async () => {
+        try {
+            await apiFetch(`/api/sessions/${id}`, { method: 'DELETE' });
+            showToast('Session deleted.');
+
+            // Smart removal with pagination awareness
+            const container = document.getElementsByClassName('sessions-list')[0];
+            if (!container) return;
+
+            // Remove the item from DOM
+            document.getElementById(`session-${id}`)?.remove();
+            if (container.children.length === 0 && currentSessionsPage > 1) {
+                await loadSessionsForEvent(currentSessionsEventId, currentSessionsPage - 1, currentSessionsStatus, currentSessionsPageSize,
+                    { onEmptyPageFallback: true }
+                );
+            } else {
+                await loadSessionsForEvent(currentSessionsEventId, currentSessionsPage, currentSessionsStatus, currentSessionsPageSize,
+                    { onEmptyPageFallback: true }
+                );
+            }
+
+            // await loadSessionsForEvent(currentSessionsEventId, currentSessionsPage,currentSessionsStatus,currentSessionsPageSize,
+            //     { onEmptyPageFallback: true }
+            // );
+        } catch (err) { showToast(err.message, 'error'); }
+    });
 }
 
 // ── Admin: update session status ──────────────────────────────
-// Only shown for Scheduled sessions — options: Scheduled / Cancelled
-async function updateSessionStatus(id, status, eventId) {
+// Only shown for Upcoming sessions — options: Upcoming / Cancelled
+async function updateSessionStatus(session, status, eventId, eventStartDate, eventEndDate) {
     if (!status) return;
+    // Prevent stale role from attempting admin actions
+    // if (Auth.getRole() !== 'Admin') {
+    //     showToast('You are no longer an Admin. Please log in again.', 'error');
+    //     Auth.clearLocal();
+    //     window.location.href = '/login.html';
+    //     return;
+    // }
     try {
-        var data = await apiFetch(`/api/sessions/${id}/status`, {
+        if (status === 'Upcoming' || status === 'Live') {
+            // Prompt admin to update session dates before marking Upcoming
+            //const session = await apiFetch(`/api/sessions/${id}`);
+            // Open dedicated dates-only modal
+            let popupDescription = document.getElementById('popup-desc');
+            (status === 'Upcoming') ? popupDescription.textContent = 'Update session dates to mark it as Upcoming. Dates must be in the future.' :
+                popupDescription.textContent = 'Update session dates to mark it as Live. Dates must be in the live.'
+            document.getElementById('dates-session-id').value = session.id;
+            document.getElementById('dates-event-id').value = eventId;
+            document.getElementById('dates-target-status').value = status;
+            document.getElementById('dates-session-start').value = toLocalDatetimeInput(session.startTime);
+            document.getElementById('dates-session-end').value = toLocalDatetimeInput(session.endTime);
+            document.getElementById('event-start-date').value = eventStartDate;
+            document.getElementById('event-end-date').value = eventEndDate;
+            openModal('edit-session-dates-modal');
+            return;
+        }
+
+        // For Cancelled or other direct status changes, just update status
+        var data = await apiFetch(`/api/sessions/${session.id}/status`, {
             method: 'PATCH',
-            body: JSON.stringify({ status })
-        });
+            body: JSON.stringify({
+                status: status,
+                eventId: eventId
+            })});
         showToast(`Session marked as ${status}`);
-        //const eventId = new URLSearchParams(window.location.search).get('id');
-        //const eventId = data.eventId;
-        let activeTab = getActiveTab('session-tabs', 'session-tab')
-        if (eventId) loadSessionsForEvent(eventId, 1, activeTab);
-    } catch (err) { showToast(err.message, 'error'); }
+        const newTab = status.toLowerCase(); // e.g. 'cancelled' — direct statuses map 1:1
+        await handleSessionLeftCurrentTab(session.id, newTab, status);
+    } catch (err) {
+        showToast(err.message, 'error');
+    }
+}
+
+// ── Admin: submit edit session dates & change status ──────────
+// Called from the smaller dates-only modal for marking Upcoming
+async function handleEditSessionDates(e) {
+    e.preventDefault();
+    const btn = document.getElementById('dates-session-btn');
+    btn.classList.add('btn-loading');
+    btn.disabled = true;
+
+    const sessionId = document.getElementById('dates-session-id').value;
+    const eventId = document.getElementById('dates-event-id').value;
+    const targetStatus = document.getElementById('dates-target-status').value;
+    const startTime = convertLocalToUTC(document.getElementById('dates-session-start').value);
+    const endTime = convertLocalToUTC(document.getElementById('dates-session-end').value);
+    const eventStartDate = document.getElementById('event-start-date').value;
+    const eventEndDate = document.getElementById('event-end-date').value;
+
+    try {
+        // Ensure still admin
+        if (Auth.getRole() !== 'Admin') {
+            showToast('You are no longer an Admin. Please log in again.', 'error');
+            Auth.clearLocal();
+            location.replace(Router.loginUrl());
+            return;
+        }
+
+        // Validate dates are in future
+        const now = new Date();
+        const start = new Date(startTime);
+        const end = new Date(endTime);
+        if (start >= end) {
+            showToast('Start date must be before end date', 'error');
+            btn.classList.remove('btn-loading');
+            btn.disabled = false;
+            return;
+        }else if (targetStatus === 'Upcoming' && !(start > now && end > now)) {
+            showToast('Start and end times must be in the future', 'error');
+            btn.classList.remove('btn-loading');
+            btn.disabled = false;
+            return;
+        } else if (targetStatus === 'Live' && !(start <= now && end > now)) {
+            showToast('Start and end times must be in the live', 'error');
+            btn.classList.remove('btn-loading');
+            btn.disabled = false;
+            return;
+        }
+        else if (new Date(startTime) < new Date(eventStartDate) ||
+            new Date(endTime) > new Date(eventEndDate)) {
+            showToast("Session must fall within the event's dates.", 'error');
+            btn.classList.remove('btn-loading');
+            btn.disabled = false;
+            return;
+        }
+        // Call backend with dates and status in a single call
+        const data = await apiFetch(`/api/sessions/${sessionId}/status`, {
+            method: 'PATCH',
+            body: JSON.stringify({ 
+                status: targetStatus,
+                eventId: eventId,
+                startTime: startTime,
+                endTime: endTime
+            })
+        });
+
+        showToast(`Session dates updated and marked as ${targetStatus}`);
+        closeModal('edit-session-dates-modal');
+
+        const newTab = targetStatus.toLowerCase(); // explicitly set by the admin here
+        await handleSessionLeftCurrentTab(sessionId, newTab, targetStatus);
+    } catch (err) {
+        showToast(err.message, 'error');
+    } finally {
+        btn.classList.remove('btn-loading');
+        btn.disabled = false;
+    }
+}
+
+
+// Removes a session card, refreshes the current page (with empty-page fallback),
+// and — if the session moved to a different tab — offers a "View it" toast.
+async function handleSessionLeftCurrentTab(sessionId, newTab, newTabLabel, toastVerb = 'moved to') {
+    document.getElementById(`session-${sessionId}`)?.remove();
+
+    let targetPage = null;
+    const sameTab = newTab === currentSessionsStatus;
+
+    if (!sameTab) {
+        try {
+            const loc = await apiFetch(
+                `/api/sessions/locate?eventId=${currentSessionsEventId}&sessionId=${sessionId}&status=${newTab}&pageSize=${currentSessionsPageSize}`
+            );
+            targetPage = loc.page;
+        } catch (_) {
+            // non-fatal — toast will just be less specific
+        }
+    }
+
+    await loadSessionsForEvent(
+        currentSessionsEventId,
+        currentSessionsPage,
+        currentSessionsStatus,
+        currentSessionsPageSize,
+        { onEmptyPageFallback: true }
+    );
+
+    if (sameTab) return;
+
+    const label = targetPage
+        ? `Session ${toastVerb} "${newTabLabel}" (page ${targetPage})`
+        : `Session ${toastVerb} "${newTabLabel}"`;
+
+    showToast(label, 'info', {
+        actionLabel: 'View it',
+        onAction: () => jumpToSession(currentSessionsEventId, newTab, sessionId, currentSessionsPageSize, targetPage)
+    });
 }
 
 // ── Attendee: toggle agenda ───────────────────────────────────
-async function toggleAgenda(sessionId, isInAgenda, eventId) {
+async function toggleAgenda(sessionId, isInAgenda) {
     const btn = document.getElementById(`agenda-btn-${sessionId}`);
     if (btn) { btn.classList.add('btn-loading'); btn.disabled = true; }
 
     try {
         if (isInAgenda) {
             await apiFetch(`/api/agenda/${sessionId}`, { method: 'DELETE' });
+            if (btn) {
+                btn.classList.remove('btn-loading');
+                btn.disabled = false;
+                btn.textContent = '+ Agenda';
+                btn.classList.remove('btn-primary');
+                btn.classList.add('btn-ghost');
+            }
             showToast('Removed from agenda.');
         } else {
             await apiFetch(`/api/agenda/${sessionId}`, { method: 'POST' });
+            if (btn) {
+                btn.classList.remove('btn-loading');
+                btn.disabled = false;
+                btn.textContent = '✓ In Agenda';
+                btn.classList.remove('btn-ghost');
+                btn.classList.add('btn-primary');
+            }   
             showToast('Added to agenda!');
         }
         // reload sessions to refresh button states
-        //const eventId = new URLSearchParams(window.location.search).get('id');
+        //const eventId = getCurrentEventId();
         //const eventId = data.eventId;
         let activeTab = getActiveTab('session-tabs', 'session-tab')
-        if (eventId) loadSessionsForEvent(eventId, 1, activeTab);
+        // if (eventId) loadSessionsForEvent(eventId, 1, activeTab);
+
+        // toggle state
+        btn && btn.setAttribute('onclick', `toggleAgenda('${sessionId}', ${!isInAgenda})`);
     } catch (err) {
         showToast(err.message, 'error');
         if (btn) { btn.classList.remove('btn-loading'); btn.disabled = false; }
@@ -286,9 +755,11 @@ async function toggleFavorite(sessionId, isFavorited) {
         if (isFavorited) {
             await apiFetch(`/api/favorites/${sessionId}`, { method: 'DELETE' });
             if (btn) btn.textContent = '🤍';
+            showToast('Removed from favorites.');
         } else {
             await apiFetch(`/api/favorites/${sessionId}`, { method: 'POST' });
             if (btn) btn.textContent = '❤️';
+            showToast('Added to favorites.');
         }
         // toggle state
         btn && btn.setAttribute('onclick', `toggleFavorite('${sessionId}', ${!isFavorited})`);
@@ -312,46 +783,210 @@ async function loadSpeakersDropdown() {
 
         editSessionSelect.innerHTML = `<option value="">No speaker</option>` +
             speakers.map(sp => `<option value="${sp.id}">${sp.name}${sp.company ? ` (${sp.company})` : ''}</option>`).join('');
+
+        // Initialize custom dropdowns with search capability
+        setTimeout(() => {
+            if (window.initDropdown) {
+                window.createSessionDropdown = initDropdown('s-speaker', {
+                    placeholder: 'Select a speaker...',
+                    searchable: true,
+                    clearable: true
+                });
+                window.editSessionDropdown = initDropdown('edit-s-speaker', {
+                    placeholder: 'Select a speaker...',
+                    searchable: true,
+                    clearable: true
+                });
+            }
+        }, 100);
     } catch { /* non-critical */ }
 }
 
-// ── Utility ───────────────────────────────────────────────────
-// Converts ISO date string to value compatible with datetime-local input
-function toLocalDatetimeInput(isoString) {
-    if (!isoString) return '';
-    const d = new Date(isoString);
-    // Format: YYYY-MM-DDTHH:MM (no seconds, no timezone — browser handles local)
-    return d.getFullYear() + '-' +
-        String(d.getMonth() + 1).padStart(2, '0') + '-' +
-        String(d.getDate()).padStart(2, '0') + 'T' +
-        String(d.getHours()).padStart(2, '0') + ':' +
-        String(d.getMinutes()).padStart(2, '0');
+//Function to jump to a specific session after an update, even if it moved tabs or pages
+async function jumpToSession(eventId, tab, sessionId, pageSize = currentSessionsPageSize || 5, knownPage = null) {
+    try {
+        let page = knownPage;
+
+        if (page == null) {
+            const loc = await apiFetch(
+                `/api/sessions/locate?eventId=${eventId}&sessionId=${sessionId}&status=${tab}&pageSize=${pageSize}`
+            );
+            page = loc.page;
+        }
+
+        if (typeof updateEventSessionsView === 'function') {
+            await updateEventSessionsView({ tab, page, size: pageSize });
+        } else {
+            await loadSessionsForEvent(eventId, page, tab, pageSize);
+            applyAdminActiveEventTab('session-tab', tab);
+        }
+        highlightSessionRow(sessionId);
+    } catch (err) {
+        showToast('Could not locate the session', 'error');
+    }
 }
 
-function convertLocalToUTC(dateTimeLocal) {
-    if (!dateTimeLocal)
-        return null;
-    const localDate = new Date(dateTimeLocal);
-    return localDate.toISOString();
+// ── Highlight helper ──────────────────────────────────────────
+function highlightSessionRow(sessionId) {
+    const row = document.querySelector(`[data-session-id="${sessionId}"]`);
+    if (!row) return;
+
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    row.classList.add('session-row-highlight');
+    setTimeout(() => row.classList.remove('session-row-highlight'), 4000);
 }
 
-function formatTime(dateStr) {
-    return new Date(dateStr).toLocaleTimeString('en-IN', {
-        hour: '2-digit', minute: '2-digit'
-    });
-}
-function truncate(str, len) {
-    return str.length > len ? str.slice(0, len) + '…' : str;
+//Validate session form fields
+function validateSessionForm(title, speakerId, capacity, startTime, endTime, room) {
+
+    const missingFields = [];
+
+    if (!title) {
+        missingFields.push('title');
+    }
+
+    if (!speakerId) {
+        missingFields.push('speakerId');
+    }
+
+    if (!capacity) {
+        missingFields.push('capacity');
+    }
+
+    if (!startTime) {
+        missingFields.push('startTime');
+    }
+
+    if (!endTime) {
+        missingFields.push('endTime');
+    }
+
+    if (!room) {
+        missingFields.push('room');
+    }
+
+    // 2 or more fields are missing
+    if (missingFields.length >= 2) {
+        showToast('Please fill in all required fields', 'error');
+        return false;
+    }
+
+    // Only 1 field is missing
+    if (missingFields.length === 1) {
+        switch (missingFields[0]) {
+            case 'title':
+                showToast('Title is required', 'error');
+                break;
+
+            case 'speakerId':
+                showToast('Speaker is required', 'error');
+                break;
+
+            case 'capacity':
+                showToast('Capacity is required', 'error');
+                break;
+
+            case 'startTime':
+                showToast('Start time is required', 'error');
+                break;
+
+            case 'endTime':
+                showToast('End time is required', 'error');
+                break;
+
+            case 'room':
+                showToast('Room is required', 'error');
+                break;
+        }
+
+        return false;
+    }
+
+    // All required fields are present
+    if (startTime >= endTime) {
+        showToast('Start time must be before end time', 'error');
+        return false;
+    }
+
+    return true;
 }
 
-function openModal(id) { document.getElementById(id)?.classList.add('open'); }
-function closeModal(id) { document.getElementById(id)?.classList.remove('open'); }
+async function runSessionEditGuards({ status, title, room, speakerId, capacity, newStartUtc, newEndUtc, originalTitle, originalRoom, originalSpeakerId, originalCapacity, originalStartTime, originalEndTime, eventStartDate, eventEndDate }) {
+    const isPast = status === 'Completed' || status === 'Cancelled';
+    const isLive = status === 'Live';
+    const isUpcoming = status === 'Upcoming';
+    const locked = isLive || isPast;
 
+    const datesChanged =
+        new Date(newStartUtc).getTime() !== new Date(originalStartTime).getTime() ||
+        new Date(newEndUtc).getTime() !== new Date(originalEndTime).getTime();
+
+    if (locked && datesChanged) {
+        showToast(`Cannot change session timing once it is ${status}.`, 'error');
+        return false;
+    }
+
+    if (locked && room !== originalRoom) {
+        showToast(`Cannot change the room once the session is ${status}.`, 'error');
+        return false;
+    }
+
+    if (locked && (speakerId || '') !== (originalSpeakerId || '')) {
+        showToast(`Cannot change the speaker once the session is ${status}.`, 'error');
+        return false;
+    }
+
+    if (isPast && title.trim() !== originalTitle) {
+        showToast('Cannot change the title after the session has ended.', 'error');
+        return false;
+    }
+
+    if (isPast && capacity !== originalCapacity) {
+        showToast('Cannot change capacity after the session has ended.', 'error');
+        return false;
+    }
+
+    if (isLive && capacity < originalCapacity) {
+        showToast(`Capacity can't be reduced below current (${originalCapacity}) capacity.`, 'error');
+        return false;
+    }
+
+    // Timing checks only matter when timing is actually still editable
+    if (!locked) {
+        if (new Date(newStartUtc) < new Date(eventStartDate) || new Date(newEndUtc) > new Date(eventEndDate)) {
+            showToast("Session must fall within the event's dates.", 'error');
+            return false;
+        }
+
+        if (isUpcoming && new Date(newStartUtc) <= new Date()) {
+            showToast('Start date cannot be in the past.', 'error');
+            return false;
+        }
+    }
+
+    return true;
+}
+
+
+// On close of 'edit-session-dates-modal' clear the target status
+document.getElementById('edit-session-dates-modal')?.addEventListener('close', () => {
+    // Clear the target status select value to prevent accidental reuse, take the eventId and sessionId from the hidden inputs
+    const eventId = document.getElementById('dates-event-id').value;
+    const sessionId = document.getElementById('dates-session-id').value;
+    const optionreset = document.getElementById(`${eventId + sessionId}`);
+    if (optionreset) {
+        optionreset.value = '';
+    }
+});
+
+// Trigger loading of sessions when the page is ready and an event ID is present in the URL for event-detail html page.
 document.addEventListener('DOMContentLoaded', () => {
-    const eventId = new URLSearchParams(window.location.search).get('id');
+    const eventId = getCurrentEventId();
     if (eventId && document.getElementById('sessions-list')) {
         //loadSessionsForEvent(eventId, 1, "live");
         loadSpeakersDropdown();
         //loadSpeakersDropdown('edit-s-speaker'); // for edit modal too
     }
 });
+
+

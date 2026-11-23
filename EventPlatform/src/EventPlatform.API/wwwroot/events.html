@@ -4,19 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Events — EventPlatform</title>
-    <link rel="stylesheet" href="css/style.css" />
-    <link rel="stylesheet" href="css/dashboard.css" />
+    <link rel="stylesheet" href="/css/style.css" />
+    <link rel="stylesheet" href="/css/dashboard.css" />
+    <link rel="stylesheet" href="/css/dropdown-pagination.css" />
 </head>
-<body>
+<body data-page="public-events">
     <div class="bg-mesh"></div>
     <div class="bg-noise"></div>
 
     <div class="page-content">
         <nav class="nav">
-            <a href="" class="nav-logo"><div class="nav-logo-dot"></div>EventPlatform</a>
+            <a href="/" class="nav-logo"><div class="nav-logo-dot"></div>EventPlatform</a>
             <div class="nav-links">
-                <a href="events.html" class="nav-link" style="color:var(--accent)">Events</a>
-                <a href="speakers.html" class="nav-link">Speakers</a>
+                <a href="/events" class="nav-link" style="color:var(--accent)">Events</a>
+                <a href="/speakers" class="nav-link">Speakers</a>
                 <span id="nav-auth-area"></span>
             </div>
         </nav>
@@ -26,11 +27,11 @@
             <div class="page-header">
                 <div>
                     <div class="page-title">Upcoming Events</div>
-                    <div class="page-sub">Browse and register for conferences</div>
+                    <div class="page-sub">Browse upcoming events</div>
                 </div>
-                <div id="admin-create-btn" class="hidden">
-                    <button class="btn btn-primary" onclick="openModal('event-modal')">+ Create Event</button>
-                </div>
+                <!--<div id="admin-create-btn" class="hidden">
+                    <button class="btn btn-primary" onclick="openModal('event-modal')">+ Create an Upcoming Event</button>
+                </div>-->
             </div>
 
             <div id="events-grid" class="events-grid"></div>
@@ -65,7 +66,7 @@
                     </div>
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Location</label>
+                    <label class="form-label">Location *</label>
                     <input id="ev-location" class="form-input" placeholder="e.g. Bengaluru, India" />
                 </div>
                 <div class="form-group">
@@ -116,7 +117,7 @@
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">Location</label>
+                    <label class="form-label">Location *</label>
                     <input id="edit-ev-location" class="form-input"
                            placeholder="e.g. Bengaluru, India" />
                 </div>
@@ -142,30 +143,36 @@
 
 
     <div id="toast-container"></div>
-    <script src="js/auth.js"></script>
-    <script src="js/events.js"></script>
+    <script src="/js/auth.js"></script>
+    <script src="/js/router.js"></script>
+    <script src="/js/pagination.js"></script>
+    <script src="/js/smart-removal.js"></script>
+    <script src="/js/events.js"></script>
+    <script src="/js/confirm-modal.js"></script>
+    <script src="/js/common.js"></script>
+    <script src="/js/events-page.js"></script>
     <script>
         // Show create button for Admin
-        document.addEventListener('DOMContentLoaded', () => {
-            if (Auth.getRole() === 'Admin') {
-                document.getElementById('admin-create-btn').classList.remove('hidden');
-            }
-            // Nav auth area
-            const area = document.getElementById('nav-auth-area');
-            if (Auth.isLoggedIn()) {
-                area.innerHTML = `
-                <a href="${getDashboardLink()}" class="nav-link">Dashboard</a>
-                <button class="nav-cta" onclick="Auth.logout()">Logout</button>`;
-            } else {
-                area.innerHTML = `<a href="login.html" class="nav-cta">Sign In</a>`;
-            }
-        });
-        function getDashboardLink() {
-            const r = Auth.getRole();
-            if (r === 'Admin') return 'dashboard-admin.html';
-            if (r === 'Speaker') return 'dashboard-speaker.html';
-            return 'dashboard-attendee.html';
-        }
+        // document.addEventListener('DOMContentLoaded', () => {
+        //     // if (Auth.getRole() === 'Admin') {
+        //     //     document.getElementById('admin-create-btn').classList.remove('hidden');
+        //     // }
+        //     // Nav auth area
+        //     const area = document.getElementById('nav-auth-area');
+        //     if (Auth.isLoggedIn()) {
+        //         area.innerHTML = `
+        //                     <a href="${getDashboardLink()}" class="nav-link">Dashboard</a>
+        //                     <button class="nav-cta" onclick="Auth.logout()">Logout</button>`;
+        //     } else {
+        //         area.innerHTML = `<a href="login.html" class="nav-cta">Sign In</a>`;
+        //     }
+        // });
+        // function getDashboardLink() {
+        //     const r = Auth.getRole();
+        //     if (r === 'Admin') return 'dashboard-admin.html';
+        //     if (r === 'Speaker') return 'dashboard-speaker.html';
+        //     return 'dashboard-attendee.html';
+        // }
     </script>
 </body>
 </html>
