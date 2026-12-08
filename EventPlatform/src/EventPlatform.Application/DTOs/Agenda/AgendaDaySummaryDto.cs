@@ -6,5 +6,5 @@ using System.Threading.Tasks;
 
 namespace EventPlatform.Application.DTOs.Agenda
 {
-    public record AgendaDaySummaryDto(string Date, int Count, DateTime LastEndTime);
+    public record AgendaDaySummaryDto(string Date, int Count, int CancelledCount, DateTime LastEndTime);
 }

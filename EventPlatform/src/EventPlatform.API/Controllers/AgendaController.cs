@@ -7,7 +7,7 @@ namespace EventPlatform.API.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
-    [Authorize]
+    [Authorize(Roles = "Attendee")]
     public class AgendaController : ControllerBase
     {
         private readonly IAgendaService _agendaService;
@@ -56,6 +56,14 @@ namespace EventPlatform.API.Controllers
                 return Ok(await _agendaService.RemoveFromAgendaAsync(sessionId, userId));
             }
             catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+        }
+
+        [HttpGet("my-activity-counts")]
+        public async Task<IActionResult> GetMyActivityCounts(CancellationToken ct)
+        {
+            var userId = User.GetUserId();
+            var counts = await _agendaService.GetMyActivityCountsAsync(userId, ct);
+            return Ok(counts);
         }
     }
 }

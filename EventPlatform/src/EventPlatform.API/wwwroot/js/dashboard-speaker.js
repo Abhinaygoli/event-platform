@@ -16,7 +16,7 @@
         size: { allowed: ['5', '10', '15', '20'], default: '5' },
     };
 
-    let profileLoaded = false;
+    //let profileLoaded = false;
     let lastListKey = null;
 
     function showSection(name) {
@@ -39,9 +39,9 @@
             profile: {
                 schema: {},
                 render: async function () {
-                    if (profileLoaded) return;
+                    //if (profileLoaded) return;
                     await loadSpeakerProfile();
-                    profileLoaded = true;
+                    //profileLoaded = true;
                 },
             },
             sessions: {

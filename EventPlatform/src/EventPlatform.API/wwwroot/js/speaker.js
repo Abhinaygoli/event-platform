@@ -32,18 +32,26 @@ async function handleSaveProfile(e) {
     let company = document.getElementById('sp-company').value.trim();
     let designation = document.getElementById('sp-designation').value.trim();
 
-    if (!bio || !company || !designation) {
-        showToast('Please fill in all required fields', 'error');
-        //btn.classList.remove('btn-loading'); btn.disabled = false;
-        //return;
-    } else if (!bio) {
+    if (!bio) {
         showToast('Bio is required', 'error');
-
-    } else if (!company) {
-        showToast('Company is required', 'error');
-    } else if (!designation) {
-        showToast('Designation is required', 'error');
+        btn.classList.remove('btn-loading'); btn.disabled = false;
+        return;
     }
+    // else if (!company) {
+    //     showToast('Company is required', 'error');
+    //     btn.classList.remove('btn-loading'); btn.disabled = false;
+    //     return;
+    // }
+    else if (!designation) {
+        showToast('Designation is required', 'error');
+        btn.classList.remove('btn-loading'); btn.disabled = false;
+        return;
+    }
+    // else if (!bio || !company || !designation) {
+    //     showToast('Please fill in all required fields', 'error');
+    //     btn.classList.remove('btn-loading'); btn.disabled = false;
+    //     return;
+    // }
 
     const dto = {
         bio: document.getElementById('sp-bio').value.trim(),
@@ -73,7 +81,7 @@ async function handleSaveProfile(e) {
 
 
 async function loadMySessions(status, page, pageSize) {
-    if (!speakerProfile) { await loadSpeakerProfile(); }
+    // if (!speakerProfile) { await loadSpeakerProfile(); }
     const container = document.getElementById('speaker-sessions-list');
     container.innerHTML = `<div class="loading-spinner"></div>`;
     try {
@@ -98,7 +106,7 @@ async function loadMySessions(status, page, pageSize) {
             container.innerHTML = `<div class="empty-state"><div class="empty-icon">🎙</div><h3>No sessions assigned yet</h3></div>`;
             return;
         }
-        renderSessions(data.items, data.totalCount, data.attendeeCount, container);
+        renderSessions(data.items, data.totalCount, data.attendeeCount, container, data.isRegistered);
         // renderPagination(data, 'sessions-pagination', (p) => loadMySessions(status, p, pageSize));
         const urlDriven = typeof goToSessionsPage === 'function';
         renderPagination(data, 'speaker-sessions-pagination',

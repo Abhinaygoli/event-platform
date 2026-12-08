@@ -9,7 +9,10 @@ const API_BASE = '';  // empty = same origin (your Render URL)
 // Set on every dashboard page's DOMContentLoaded after auth check
 let _pageRole = null;
 // ── Cross-tab state tracking ────────────────────────────────
-let _authStateChanged = false;  // flag: auth changed while tab was hidden
+//let _authStateChanged = false;  // flag: auth changed while tab was hidden
+let _pageIdentity = null;        // who this tab was loaded as: { userId, role }
+let _authChangeHandled = false;  // the page is about to reload or redirect: don't repeat
+const AUTH_ENDPOINTS = ['/api/auth/login', '/api/auth/register', '/api/auth/refresh'];
 // ── Token helpers ─────────────────────────────────────────────
 const Auth = {
     setTokens(data) {
@@ -173,13 +176,16 @@ async function apiFetch(endpoint, options = {}) {
     const makeRequest = async (token) => {
         const headers = { 'Content-Type': 'application/json', ...options.headers };
         if (token) headers['Authorization'] = `Bearer ${token}`;
-        return fetch(`${API_BASE}${endpoint}`, {
-            ...options,
-            headers,
-            credentials: 'include' // always include cookies for /api/auth/* routes
-        });
+        try {
+            return await fetch(`${API_BASE}${endpoint}`, { ...options, headers, credentials: 'include' });
+        } catch {
+            // fetch only throws on network failure / CORS block
+            throw new Error('Unable to reach the server. Check your connection and try again.');
+        }
     };
 
+    const hadToken = !!Auth.getToken();
+    const isAuthCall = AUTH_ENDPOINTS.some(p => endpoint.startsWith(p));
     // First attempt with current access token
     let res = await makeRequest(Auth.getToken());
 
@@ -190,59 +196,51 @@ async function apiFetch(endpoint, options = {}) {
     }
 
     // ── 401 interceptor ──────────────────────────────────────
-    if (res.status === 401) {
-
+    if (res.status === 401 && !isAuthCall) {
         // If already refreshing, queue this request until done
         if (_isRefreshing) {
-            return new Promise((resolve, reject) => {
-                _refreshQueue.push({ resolve, reject });
-            })
-                .then(newToken => makeRequest(newToken))
-                .then(async r => {
-                    const d = await r.json().catch(() => ({}));
-                    if (!r.ok) throw new Error(d.message || `Error ${r.status}`);
-                    return d;
-                });
+            const newToken = await new Promise((resolve, reject) =>
+                _refreshQueue.push({ resolve, reject }));
+            const r = await makeRequest(newToken);
+            if (!r.ok) throw await buildError(r);
+            return r.json().catch(() => ({}));
         }
 
         _isRefreshing = true;
-
+        let newToken;
         try {
-            const newToken = await tryRefreshToken();
+            newToken = await tryRefreshToken();
             _processQueue(null, newToken); // unblock queued requests
-
-            // Retry original request with fresh access token
-            const retryRes = await makeRequest(newToken);
-            const retryData = await retryRes.json().catch(() => ({}));
-
-            if (!retryRes.ok) {
-                throw new Error(retryData.message || retryData.title || `Error ${retryRes.status}`);
-            }
-            return retryData;
-
         } catch (refreshErr) {
             _processQueue(refreshErr, null);
-            // Refresh failed — session truly expired — force logout
-            showToast('Your session has expired. Please log in again.', 'error');
-            setTimeout(() => {
-                Auth.logout({ expired: true });
-            }, 1500);
-            throw refreshErr;
+            if (hadToken) {
+                // Had a session and it ended: tell the user
+                showToast('Your session has expired. Please log in again.', 'error');
+                setTimeout(() => Auth.logout({ expired: true }), 1500);
+                throw refreshErr;
+            }
+            // Never had a session (or storage was cleared and the cookie is gone): quiet redirect
+            Auth.logout({ expired: false });
+            throw new Error('Please log in to continue.');
 
         } finally {
             _isRefreshing = false;
         }
+        // Retry OUTSIDE the refresh try/catch so its errors are shown as they are
+        const retryRes = await makeRequest(newToken);
+        if (!retryRes.ok) throw await buildError(retryRes);
+        return retryRes.json().catch(() => ({}));
     }
     // ── End 401 interceptor ───────────────────────────────────
-
+    if (!res.ok) throw await buildError(res);
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-        const msg = data.message || data.title || `Error ${res.status}`;
-        const error = new Error(msg);
-        error.status = res.status;
-        error.body = data;
-        throw error;
-    }
+    // if (!res.ok) {
+    //     const msg = data.message || data.title || `Error ${res.status}`;
+    //     const error = new Error(msg);
+    //     error.status = res.status;
+    //     error.body = data;
+    //     throw error;
+    // }
     return data;
 }
 
@@ -371,6 +369,30 @@ async function handleLogin(e) {
     }
 }
 
+// Turns any failed response into one Error with a readable message
+async function buildError(res) {
+    const d = await res.json().catch(() => ({}));
+    let msg = d.message || d.title;
+
+    // ASP.NET validation errors: { errors: { Email: ["..."] } }
+    if (d.errors) {
+        msg = Object.values(d.errors).flat().join(' ');
+    }
+    if (!msg) {
+        msg = ({
+            400: 'The request was invalid.',
+            404: 'The requested item was not found.',
+            409: 'This record already exists.',
+            429: 'Too many attempts. Please wait and try again.',
+            500: 'Something went wrong on our side. Please try again.'
+        })[res.status] || `Error ${res.status}`;
+    }
+    const err = new Error(msg);
+    err.status = res.status;
+    err.body = d;
+    return err;
+}
+
 // ── Error helpers ─────────────────────────────────────────────
 function showError(id, msg) {
     const el = document.getElementById(id);
@@ -404,18 +426,57 @@ async function checkHealth() {
 // changes made in a different tab.
 // We detect the change but DON'T show toast yet (tab is hidden).
 // The visibilitychange listener will show the toast when user switches back.
-window.addEventListener('storage', (event) => {
-    //Only care about our auth keys
-    if (!['ep_access_token', 'ep_user_role'].includes(event.key)) return;
+// ── Who is signed in (read from the access token) ────────────
+function getTokenUserId() {
+    try {
+        const t = localStorage.getItem('ep_access_token');
+        if (!t) return '';
+        const b64 = t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+        const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+        const p = JSON.parse(new TextDecoder().decode(bytes));
+        return String(p.sub || p.nameid ||
+            p['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'] || '');
+    } catch { return ''; }
+}
 
-    const newRole = localStorage.getItem('ep_user_role');
-    const hasToken = !!localStorage.getItem('ep_access_token');
+const readIdentity = () => ({ userId: getTokenUserId(), role: Auth.getRole() || '' });
 
-    // Mark that auth state has changed (detected in hidden tab)
-    // visibilitychange listener will handle redirect when user switches back
-    if (!hasToken || (newRole && _pageRole && newRole !== _pageRole)) {
-        window._authStateChanged = true;
+// ── Cross-tab auth sync ───────────────────────────────────────
+function checkAuthChange() {
+    if (!_pageIdentity || _authChangeHandled) return;
+    const now = readIdentity();
+
+    // same user and role: probably just a refreshed token in another tab
+    if (now.userId === _pageIdentity.userId && now.role === _pageIdentity.role) return;
+    _authChangeHandled = true;
+
+    // Pages with a pinned role (dashboards)
+    if (_pageRole) {
+        if (!Auth.isLoggedIn()) {
+            showToast('You have been logged out in another tab.', 'warning');
+            setTimeout(() => { Auth.clearLocal(); location.replace(Router.loginUrl()); }, 1500);
+        } else if (now.role !== _pageRole) {
+            showToast(`Account changed to ${now.role}. Redirecting to your dashboard…`, 'warning');
+            setTimeout(() => Auth.redirectByRole(), 1800);
+        } else {   // same role, different user
+            showToast('You signed in as a different user in another tab. Reloading…', 'warning');
+            setTimeout(() => location.reload(), 1500);
+        }
+        return;
     }
+
+    // Public pages (events, event detail, speakers, ...): the UI depends on who is signed in.
+    // These pages keep their state in the URL, so a reload comes back to the same view.
+    showToast(now.userId ? 'Your account changed in another tab. Refreshing…'
+        : 'You were signed out in another tab. Refreshing…', 'warning');
+    setTimeout(() => location.reload(), 1500);
+}
+
+// The 'storage' event fires only in OTHER tabs. event.key is null when localStorage.clear() is used.
+window.addEventListener('storage', (event) => {
+    if (event.key !== null && !['ep_access_token', 'ep_user_role'].includes(event.key)) return;
+    // Visible (for example two windows side by side): check now. Hidden: the visibilitychange below does it.
+    if (document.visibilityState === 'visible') checkAuthChange();
 });
 
 // ── Visibility change — re-validate when tab becomes active ──
@@ -423,56 +484,18 @@ window.addEventListener('storage', (event) => {
 // verify the role hasn't changed while it was in background.
 // THIS is where we show the toast — only when user can see it!
 document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return;
-    if (!_pageRole) return; // not a dashboard page — skip
-
-    // Check if auth state changed while tab was hidden
-    if (window._authStateChanged) {
-        window._authStateChanged = false; // reset flag
-
-        const currentRole = Auth.getRole();
-        const hasToken = Auth.isLoggedIn();
-
-        if (!hasToken) {
-            showToast('You have been logged out in another tab.', 'warning');
-            setTimeout(() => { Auth.clearLocal(); location.replace(Router.loginUrl()); }, 1500);
-            return;
-        }
-
-        if (currentRole !== _pageRole) {
-            showToast(
-                `Account changed to ${currentRole}. Redirecting to your dashboard…`,
-                'warning'
-            );
-            setTimeout(() => Auth.redirectByRole(), 1800);
-        }
-        return;
-    }
-
-    // Also check on visibility change (in case another tab changed auth while we were hidden)
-    const currentRole = Auth.getRole();
-    const hasToken = Auth.isLoggedIn();
-
-    if (!hasToken) {
-        showToast('You have been logged out. Redirecting to login…', 'warning');
-        setTimeout(() => { Auth.clearLocal(); location.replace(Router.loginUrl()); }, 1500);
-        return;
-    }
-
-    if (currentRole !== _pageRole) {
-        showToast(
-            `Account changed to ${currentRole}. Redirecting to your dashboard…`,
-            'warning'
-        );
-        setTimeout(() => Auth.redirectByRole(), 1800);
-    }
+    if (document.visibilityState === 'visible') checkAuthChange();
 });
 
-// Sets _pageRole so cross-tab sync and 403 handler can detect
-// role changes correctly. Call AFTER requireAuthWithRefresh().
+// Every page that loads auth.js remembers who it was loaded as
+document.addEventListener('DOMContentLoaded', () => {
+    if (!_pageIdentity) _pageIdentity = readIdentity();
+});
+
+// Dashboards call this AFTER requireAuthWithRefresh(), so it re-pins both role and identity
 function initPageRole() {
     _pageRole = Auth.getRole();
+    _pageIdentity = readIdentity();
 }
-
 // Auto-run health check if element exists
 document.addEventListener('DOMContentLoaded', checkHealth);

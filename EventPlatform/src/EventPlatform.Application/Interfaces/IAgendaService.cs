@@ -15,7 +15,9 @@ namespace EventPlatform.Application.Interfaces
         Task<List<AgendaDaySummaryDto>> GetAgendaDaysAsync(Guid userId, int tzOffsetMinutes, Guid? eventId);
 
         Task<List<AgendaEventOptionDto>> GetAgendaEventsAsync(Guid userId);
-        Task<MessageResponseDto> AddToAgendaAsync(Guid sessionId, Guid userId);
-        Task<MessageResponseDto> RemoveFromAgendaAsync(Guid sessionId, Guid userId);
+        Task<SessionSaveResponseDto> AddToAgendaAsync(Guid sessionId, Guid userId);
+        Task<SessionSaveResponseDto> RemoveFromAgendaAsync(Guid sessionId, Guid userId);
+
+        Task<MyActivityCountsDto> GetMyActivityCountsAsync(Guid userId, CancellationToken ct = default);
     }
 }

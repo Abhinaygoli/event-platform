@@ -139,6 +139,7 @@ namespace EventPlatform.API.Controllers
 
         /// <summary>Locate events in paginated list (public)</summary>
         [HttpGet("locate")]
+        [Authorize]
         public async Task<IActionResult> LocateEvents(
             [FromQuery] Guid eventId,
             [FromQuery] string status,
@@ -152,5 +153,9 @@ namespace EventPlatform.API.Controllers
 
             return Ok(result);
         }
+
+        [HttpGet("activity-counts")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> GetSummary() => Ok(await _eventService.GetSummaryAsync());
     }
 }

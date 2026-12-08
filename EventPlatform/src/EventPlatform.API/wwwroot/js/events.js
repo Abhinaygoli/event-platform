@@ -84,7 +84,7 @@ function renderEvents(events, container) {
     container.innerHTML = events.map(ev => `
     <div class="event-card card card-glow" data-event-id="${ev.id}">
       ${ev.bannerUrl
-        ? `<img src="${ev.bannerUrl}" alt="${ev.title}" class="event-banner"
+        ? `<img src="${ev.bannerUrl}" alt="${escapeHtml(ev.title)}" class="event-banner"
              onclick="window.location.href='/events/${ev.id}'" style="cursor:pointer"/>`
             : `<div class="event-banner-placeholder"
              onclick="window.location.href='/events/${ev.id}'"
@@ -95,14 +95,14 @@ function renderEvents(events, container) {
           ${ev.isRegistered ? `<span class="badge badge-success">Registered ✓</span>` : ''}
         </div>
         <h3 class="event-title" onclick="window.location.href='/events/${ev.id}'"
-          style="cursor:pointer">${ev.title}</h3>
-        <p class="event-desc" title="${ev.description}">
-          ${ev.description ? truncate(ev.description, 110) : 'No description available.'}
+          style="cursor:pointer">${escapeHtml(ev.title)}</h3>
+        <p class="event-desc" title="${escapeHtml(ev.description || '') }">
+          ${ev.description ? truncate(escapeHtml(ev.description), 110) : 'No description available.'}
         </p>
         <div class="event-footer">
           <div class="event-stats">
-            <span>📋 ${ev.sessionCount} sessions</span>
-            <span>👥 ${ev.registrationCount} registered</span>
+            <span>${ev.sessionsCount == 1 ? `📋 ${ev.sessionCount} Session` : `📋 ${ev.sessionCount} Sessions`}</span>
+            <span data-reg-count>👥 ${ev.registrationCount} registered</span>
           </div>
           ${ev.location ? `<span class="event-location">📍 ${ev.location}</span>` : ''}
         </div>
@@ -640,10 +640,10 @@ async function handleEventSaveSuccess(reloadSessions, updatedEvent, { newStartUt
 
     if (isPublicEventsPage) {
         const stillUpcoming = new Date(updatedEvent.startDate) > new Date();
-        let searchKey = document.getElementById('public-event-search-input')?.value || '';
+        //let searchKey = document.getElementById('public-event-search-input')?.value || '';
 
         if (!datesChanged || stillUpcoming) {
-            loadEvents(currentEventsPage, currentEventsPageSize, 'upcoming', searchKey);
+            loadEvents(currentEventsPage, currentEventsPageSize, 'upcoming', '');
             return;
         }
 
@@ -658,20 +658,23 @@ async function handleEventSaveSuccess(reloadSessions, updatedEvent, { newStartUt
     }
 
     // ---- Admin dashboard tab/page relocation ----
-    let searchKey = document.getElementById('admin-event-search-input')?.value || '';
-
-    if (!datesChanged) {
+    let searchKey = currentEventsSearchKey || '';
+    // No search text and the dates didn't change: the event stays in the same tab and position,
+    // so a plain reload is enough.
+    if (!datesChanged && !searchKey.trim()) {
         loadAdminDashboard(currentEventsPage, currentEventsPageSize, currentEventsStatus, searchKey, {
             onEmptyPageFallback: true
         });
         return;
     }
-
+    // Otherwise (dates changed, or a search is active): find out where the event is now
     let activeTab = getActiveTabByDates(updatedEvent.startDate, updatedEvent.endDate);
     let targetPage = null;
+    let hidden = false;
     try {
-        const loc = await apiFetch(`/api/events/locate?eventId=${updatedEvent.id}&status=${activeTab}&pageSize=${currentEventsPageSize}&searchKey=${searchKey}`);
+        const loc = await apiFetch(`/api/events/locate?eventId=${updatedEvent.id}&status=${activeTab}&pageSize=${currentEventsPageSize}&searchKey=${encodeURIComponent(searchKey)}`);
         targetPage = loc.page;
+        hidden = loc.matchesSearch === false;   
     } catch (_) {
         // non-fatal — toast will just be less specific
     }
@@ -682,6 +685,11 @@ async function handleEventSaveSuccess(reloadSessions, updatedEvent, { newStartUt
     loadEvents(currentEventsPage, currentEventsPageSize, currentEventsStatus, searchKey, {
         onEmptyPageFallback: true
     });
+
+    if (hidden) {                                             // NEW
+        showHiddenBySearchToast(updatedEvent.id, 'updated', activeTab, targetPage);
+        return;
+    }
 
     if (sameTab && samePage) return;
 
@@ -707,8 +715,9 @@ async function handleEditEvent(e) {
     const startDate = document.getElementById('edit-ev-start').value;
     const endDate = document.getElementById('edit-ev-end').value;
     const location = document.getElementById('edit-ev-location').value.trim();
+    let description = document.getElementById('edit-ev-description').value.trim();
 
-    if (!validateEventForm(title, startDate, endDate, location)) {
+    if (!validateEventForm(title, startDate, endDate, location, description)) {
         btn.classList.remove('btn-loading');
         btn.disabled = false;
         return;
@@ -810,8 +819,8 @@ async function handleCreateEvent(e) {
     let startDate = document.getElementById('ev-start').value;
     let endDate = document.getElementById('ev-end').value;
     let location = document.getElementById('ev-location').value.trim();
-
-    let isValid = validateEventForm(title, startDate, endDate, location);
+    let description = document.getElementById('ev-description').value.trim();
+    let isValid = validateEventForm(title, startDate, endDate, location, description);
     if (!isValid) {
         btn.classList.remove('btn-loading');
         btn.disabled = false;
@@ -827,7 +836,7 @@ async function handleCreateEvent(e) {
     try {
         const dto = {
             title: title,
-            description: document.getElementById('ev-description').value.trim(),
+            description: description,
             startDate: convertLocalToUTC(startDate),
             endDate: convertLocalToUTC(endDate),
             location: location,
@@ -848,9 +857,11 @@ async function handleCreateEvent(e) {
         // Determine which tab the new event belongs to
         let activeTab = getActiveTabByDates(result.startDate, result.endDate);
         let targetPage = null;
+        let hidden = false; 
         try {
-            const loc = await apiFetch(`/api/events/locate?eventId=${result.id}&status=${activeTab}&pageSize=${currentEventsPageSize}&searchKey=${currentEventsSearchKey}`);
+            const loc = await apiFetch(`/api/events/locate?eventId=${result.id}&status=${activeTab}&pageSize=${currentEventsPageSize}&searchKey=${encodeURIComponent(currentEventsSearchKey || '')}`);
             targetPage = loc.page;
+            hidden = loc.matchesSearch === false;             // NEW
         } catch (_) {
             // non-fatal — toast will just be less specific
         }
@@ -861,7 +872,10 @@ async function handleCreateEvent(e) {
         loadEvents(currentEventsPage, currentEventsPageSize, currentEventsStatus, currentEventsSearchKey, {
             onEmptyPageFallback: true
         });
-
+        if (hidden) {                                         // NEW
+            showHiddenBySearchToast(result.id, 'created', activeTab, targetPage);
+            return;
+        }
         if (sameTab && samePage) {
             // It landed right where the admin is already looking — refresh above covers it.
             return;
@@ -939,35 +953,56 @@ async function deleteEvent(id, containerId) {
 async function toggleEventRegistration(eventId, isRegistered) {
     const btn = document.getElementById(`reg-btn-${eventId}`);
     if (btn) { btn.classList.add('btn-loading'); btn.disabled = true; }
-    const upcomingEventsPage = document.getElementById('events-grid')
-    const eventDetailPage = document.getElementById('event-detail')
+    const upcomingEventsPage = document.getElementById('events-grid');
+    const eventDetailPage = document.getElementById('event-detail');
 
     try {
+        let res;
         if (isRegistered) {
-            await apiFetch(`/api/events/${eventId}/register`, { method: 'DELETE' });
+            res = await apiFetch(`/api/events/${eventId}/register`, { method: 'DELETE' });
             showToast('Unregistered from event.');
         } else {
-            await apiFetch(`/api/events/${eventId}/register`, { method: 'POST' });
-            showToast('Successfully registered!');
+            res = await apiFetch(`/api/events/${eventId}/register`, { method: 'POST' });
+            showToast(res?.message || 'Successfully registered!');
         }
-        //let activeTab = getActiveTab('admin-event-tabs', 'admin-event-tab')
-        //let activeTad = getActiveTabByDates(event.startDate, event.endDate)
-        //let searchKey = document.getElementById('admin-event-search-input')?.value || '';
+
         if (upcomingEventsPage) {
-            loadEvents(currentEventsPage, currentEventsPageSize, currentEventsStatus, searchKey = ''); // reload the grid
-            //loadEvents(currentEventsPage, currentEventsPageSize, currentEventsStatus, currentEventsSearchKey); // reload the grid
-            document.getElementById("events-pagination").innerHTML = '';
+            setRegistrationUi(eventId, !isRegistered, res?.registrationCount);   // in place: no reload
         } else if (eventDetailPage) {
-            // loadEventDetail()
-            refreshEventDetail();
+            await refreshEventDetail();
         }
-        //applyAdminActiveEventTab(activeTab)
-        // loadEvents();
     } catch (err) {
         showToast(err.message, 'error');
     } finally {
         if (btn) { btn.classList.remove('btn-loading'); btn.disabled = false; }
     }
+}
+
+function setRegistrationUi(eventId, registered, count) {
+    const card = document.querySelector(`.event-card[data-event-id="${eventId}"]`);
+    if (!card) return;
+
+    // Register / Unregister button
+    const btn = card.querySelector(`#reg-btn-${eventId}`);
+    if (btn) {
+        btn.textContent = registered ? 'Unregister' : 'Register';
+        btn.classList.toggle('btn-ghost', registered);
+        btn.classList.toggle('btn-primary', !registered);
+        btn.setAttribute('onclick', `toggleEventRegistration('${eventId}', ${registered})`);
+    }
+
+    // "Registered ✓" badge
+    const meta = card.querySelector('.event-meta');
+    const badge = meta?.querySelector('.badge-success');
+    if (meta && registered && !badge) {
+        meta.insertAdjacentHTML('beforeend', `<span class="badge badge-success">Registered ✓</span>`);
+    } else if (!registered && badge) {
+        badge.remove();
+    }
+
+    // registered count (the server's number, so it includes other users)
+    const countEl = card.querySelector('[data-reg-count]');
+    if (countEl && typeof count === 'number') countEl.textContent = `👥 ${count} registered`;
 }
 
 // ── Load event detail page ────────────────────────────────────
@@ -1013,18 +1048,20 @@ function renderEventDetail(ev) {
         <div class="stat-chip" id="session-count-chip"
           style="background:var(--bg-card);border:1px solid var(--border);
                  border-radius:8px;padding:8px 16px;font-size:13px">
-          📋 ${ev.sessionCount} Sessions
+          ${ev.sessionCount == 1 ? `📋 ${ev.sessionCount} Session` : `📋 ${ev.sessionCount} Sessions`}
         </div>
         <div class="stat-chip" id="attendee-count-chip"
           style="background:var(--bg-card);border:1px solid var(--border);
                  border-radius:8px;padding:8px 16px;font-size:13px">
-          👥 ${ev.registrationCount} Attendees
+           ${ev.registrationCount == 1 ? `👥 ${ev.registrationCount} Attendee` : `👥 ${ev.registrationCount} Attendees`}
         </div>
       </div>
        <div style="display:flex;gap:10px;flex-wrap:wrap">
         ${role === 'Attendee' ? renderAttendeeEventAction(ev) : ''}
         ${(role === 'Admin') ? renderAdminEventActions(ev) : ''}
       </div>
+              ${role === 'Attendee' && !ev.isRegistered && canRegisterForEvent(ev)
+            ? `<span class="register-hint">Register to add sessions to your agenda and favorites.</span>` : ''}
     </div>`;
 
     document.getElementById("create-session-event-startDate").value = toLocalDatetimeInput(ev.startDate);
@@ -1121,12 +1158,16 @@ function renderAdminEventActions(ev) {
       </div>`;
 }
 
-function validateEventForm(title, startDate, endDate, location) {
+function validateEventForm(title, startDate, endDate, location, description) {
 
     const missingFields = [];
 
     if (!title) {
         missingFields.push('title');
+    }
+
+    if (!description) {
+        missingFields.push('description');
     }
 
     if (!startDate) {
@@ -1154,6 +1195,9 @@ function validateEventForm(title, startDate, endDate, location) {
                 showToast('Title is required', 'error');
                 break;
 
+            case 'description': 
+                showToast('Description is required', 'error');
+                break;
             case 'startDate':
                 showToast('Start date is required', 'error');
                 break;
@@ -1179,23 +1223,35 @@ function validateEventForm(title, startDate, endDate, location) {
     return true;
 }
 
+// the event exists, but the search text hides it: say so, and offer to clear the search and open it
+function showHiddenBySearchToast(eventId, verb, tab, page) {
+    showToast(`Event ${verb}, but it doesn't match your search "${currentEventsSearchKey}".`, 'info', {
+        actionLabel: 'Clear search & view',
+        onAction: () => jumpToEvent(eventId, tab, currentEventsPageSize, page, true)
+    });
+}
+
 // ── Navigate to event with smart location tracking ───────────
-async function jumpToEvent(eventId, tab, pageSize = currentEventsPageSize || 12, knownPage = null) {
+async function jumpToEvent(eventId, tab, pageSize = currentEventsPageSize || 12, knownPage = null, clearSearch = false) {
     try {
         let page = knownPage;
-        let searchKey = document.getElementById('admin-event-search-input')?.value || '';
+        let searchKey = clearSearch ? '' : (currentEventsSearchKey || '');
 
         if (page == null) {
-            const loc = await apiFetch(
-                `/api/events/locate?eventId=${eventId}&status=${tab}&pageSize=${pageSize}&searchKey=${searchKey}`
-            );
+            const loc = await apiFetch(`/api/events/locate?eventId=${eventId}&status=${tab}&pageSize=${pageSize}&searchKey=${encodeURIComponent(searchKey)}`);
             page = loc.page;
+            if (loc.matchesSearch === false) searchKey = '';   // hidden by the search: show it without the search
         }
 
 
         if (typeof updateAdminEventsView === 'function') {
             await updateAdminEventsView({ tab, page, size: String(pageSize), q: searchKey });
         } else {
+            if (searchKey === '') {
+                const input = document.getElementById('admin-event-search-input');
+                if (input) input.value = '';
+                document.getElementById('admin-event-clear-btn')?.classList.add('hidden');
+            }
             await loadAdminDashboard(page, pageSize, tab, searchKey);
             applyAdminActiveEventTab('admin-event-tab', tab);
         }
@@ -1211,6 +1267,7 @@ async function handleEventLeftCurrentTab(eventId, newTab, newTabLabel, toastVerb
     document.querySelector(`[data-event-id="${eventId}"]`)?.remove();
 
     let targetPage = null;
+    let hidden = false; 
     const sameTab = newTab === currentEventsStatus;
 
     if (!sameTab) {
@@ -1219,6 +1276,7 @@ async function handleEventLeftCurrentTab(eventId, newTab, newTabLabel, toastVerb
                 `/api/events/locate?eventId=${eventId}&status=${newTab}&pageSize=${currentEventsPageSize}&searchKey=${currentEventsSearchKey}`
             );
             targetPage = loc.page;
+            hidden = loc.matchesSearch === false;  
         } catch (_) {
             // non-fatal — toast will just be less specific
         }
@@ -1227,7 +1285,10 @@ async function handleEventLeftCurrentTab(eventId, newTab, newTabLabel, toastVerb
     await loadAdminDashboard(currentEventsPage,currentEventsPageSize,currentEventsStatus,currentEventsSearchKey,{ onEmptyPageFallback: true });
 
     if (sameTab) return;
-
+    if (hidden) {                                         // NEW
+        showHiddenBySearchToast(eventId, 'moved', newTab, targetPage);
+        return;
+    }
     const label = targetPage
         ? `Event ${toastVerb} "${newTabLabel}" (page ${targetPage})`
         : `Event ${toastVerb} "${newTabLabel}"`;

@@ -114,6 +114,7 @@ namespace EventPlatform.API.Controllers
 
         /// <summary>Locate session in paginated list (public)</summary>
         [HttpGet("locate")]
+        [Authorize]
         public async Task<IActionResult> LocateSession(
             [FromQuery] Guid eventId,
             [FromQuery] Guid sessionId,

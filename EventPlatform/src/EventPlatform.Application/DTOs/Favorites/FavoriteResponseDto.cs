@@ -14,6 +14,8 @@ namespace EventPlatform.Application.DTOs.Favorites
         public string EventTitle { get; set; } = string.Empty;
         public DateTime StartTime { get; set; }
         public string? SpeakerName { get; set; }
+
+        public bool IsCancelled { get; set; }
         public string? Tags { get; set; }
         public DateTime CreatedAt { get; set; }
     }

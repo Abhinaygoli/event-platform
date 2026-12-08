@@ -2,7 +2,9 @@
 using EventPlatform.Application.DTOs.Favorites;
 using EventPlatform.Application.Interfaces;
 using EventPlatform.Domain.Entities;
+using EventPlatform.Domain.Enums;
 using EventPlatform.Infrastructure.Data;
+using EventPlatform.Infrastructure.Helpers;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -36,12 +38,17 @@ namespace EventPlatform.Infrastructure.Services
                     First = g.Min(f => f.Session.StartTime)
                 })
                 .OrderBy(x => x.First)
+                .ThenBy(x => x.Title)
+                .ThenBy(x => x.Id)
                 .ToListAsync();
 
             // Items: optionally filtered. No Include() needed, Select() projects only what it uses
             var items = await mine
                 .Where(f => eventId == null || f.Session.EventId == eventId)
                 .OrderBy(f => f.Session.StartTime)
+                .ThenBy(f => f.Session.Title)
+                .ThenBy(f => f.CreatedAt)     // same time and title: the order they were favorited
+                .ThenBy(f => f.Id)
                 .Select(f => new FavoriteResponseDto
                 {
                     Id = f.Id,
@@ -50,6 +57,7 @@ namespace EventPlatform.Infrastructure.Services
                     EventTitle = f.Session.Event.Title,
                     StartTime = f.Session.StartTime,
                     SpeakerName = f.Session.Speaker != null ? f.Session.Speaker.User.Name : null,
+                    IsCancelled = f.Session.Status == SessionStatus.Cancelled,
                     Tags = f.Session.Tags,
                     CreatedAt = f.CreatedAt
                 })
@@ -63,41 +71,45 @@ namespace EventPlatform.Infrastructure.Services
             };
         }
 
-        public async Task<MessageResponseDto> AddFavoriteAsync(Guid sessionId, Guid userId)
+        public async Task<SessionSaveResponseDto> AddFavoriteAsync(Guid sessionId, Guid userId)
         {
-            if (!await _db.Sessions.AnyAsync(s => s.Id == sessionId))
-                throw new KeyNotFoundException("Session not found.");
+            await SessionAccess.EnsureCanSaveSessionAsync(_db, sessionId, userId);
 
             var existing = await _db.Favorites
                 .IgnoreQueryFilters()
                 .FirstOrDefaultAsync(f => f.UserId == userId && f.SessionId == sessionId);
 
+            if (existing is { IsDeleted: false })
+                return new SessionSaveResponseDto("Session is already in your favorites.", await FavoriteCountAsync(sessionId));
+
             if (existing != null)
             {
-                if (!existing.IsDeleted)
-                    throw new InvalidOperationException("Session already in your favorites.");
-
                 existing.IsDeleted = false;
                 existing.CreatedAt = DateTime.UtcNow;
-                await _db.SaveChangesAsync();
-                return new MessageResponseDto("Session added to favorites.");
+            }
+            else
+            {
+                _db.Favorites.Add(new Favorite { UserId = userId, SessionId = sessionId });
             }
 
-            _db.Favorites.Add(new Favorite { UserId = userId, SessionId = sessionId });
             await _db.SaveChangesAsync();
-            return new MessageResponseDto("Session added to favorites.");
+            return new SessionSaveResponseDto("Session added to favorites.", await FavoriteCountAsync(sessionId));
         }
 
-        public async Task<MessageResponseDto> RemoveFavoriteAsync(Guid sessionId, Guid userId)
+        public async Task<SessionSaveResponseDto> RemoveFavoriteAsync(Guid sessionId, Guid userId)
         {
             var fav = await _db.Favorites
-                .FirstOrDefaultAsync(f => f.UserId == userId && f.SessionId == sessionId)
-                ?? throw new KeyNotFoundException("Session not in favorites.");
+                .FirstOrDefaultAsync(f => f.UserId == userId && f.SessionId == sessionId);
 
-            //_db.Favorites.Remove(fav);
-            fav.IsDeleted = true;
-            await _db.SaveChangesAsync();
-            return new MessageResponseDto("Session removed from favorites.");
+            if (fav != null)
+            {
+                fav.IsDeleted = true;
+                await _db.SaveChangesAsync();
+            }
+            return new SessionSaveResponseDto("Session removed from favorites.", await FavoriteCountAsync(sessionId));
         }
+
+        private Task<int> FavoriteCountAsync(Guid sessionId) =>
+            _db.Favorites.CountAsync(f => f.SessionId == sessionId);
     }
 }

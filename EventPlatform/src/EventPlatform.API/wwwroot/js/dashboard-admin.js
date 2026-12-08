@@ -17,19 +17,37 @@
         q: { type: 'string', max: 100, default: '' },
     };
 
+    const ADMIN_STAT_IDS = {
+        eventsCount: 'stat-events',
+        sessionsCount: 'stat-sessions',
+        speakersCount: 'stat-speakers'
+    };
+
     let lastListKey = null;
-    let eventsPrimed = false;
+    let statsRequested = false;
+
+    async function loadAdminStats() {
+        if (statsRequested) return;
+        statsRequested = true;
+        try {
+            const s = await apiFetch('/api/events/activity-counts');
+            Object.keys(ADMIN_STAT_IDS).forEach(function (key) {
+                const el = document.getElementById(ADMIN_STAT_IDS[key]);
+                if (el && typeof s[key] === 'number') el.textContent = s[key];
+            });
+        } catch { /* the cards keep their last value */ }
+    }
 
     function showSection(name) {
         Object.keys(SECTION_IDS).forEach(function (key) {
             document.getElementById(SECTION_IDS[key]).classList.toggle('hidden', key !== name);
         });
-
+        loadAdminStats();
         // Landing on /admin/speakers: still fill the "Total Events / Total Sessions" cards (the old code loaded events on page load)
-        if (name !== 'events' && !eventsPrimed) {
-            eventsPrimed = true;
-            loadAdminDashboard(1, 12, 'live', '');
-        }
+        // if (name !== 'events' && !eventsPrimed) {
+        //     eventsPrimed = true;
+        //     loadAdminDashboard(1, 12, 'live', '');
+        // }
     }
 
     function setActiveTab(tab) {
@@ -80,7 +98,7 @@
         defaultSection: 'events',
         onSection: showSection,
         sections: {
-            speakers: { schema: {}, render: async function () { /* loaded once on page load */ } },
+            speakers: { schema: {}, render: async function () { loadAdminSpeakers()/* loaded once on page load */ } },
             events: {
                 schema: EVENTS_SCHEMA,
                 render: async function (state) {
@@ -128,7 +146,7 @@
         document.getElementById('admin-name').textContent = name;
         document.getElementById('admin-avatar').textContent = (name && name.charAt(0).toUpperCase()) || 'A';
 
-        loadAdminSpeakers();
+        //loadAdminSpeakers();
 
         const input = document.getElementById('admin-event-search-input');
         const searchBtn = document.getElementById('admin-event-search-btn');
@@ -136,9 +154,9 @@
 
         const runSearch = function () { return admin.update({ q: (input ? input.value : '').trim(), page: 1 }); };
 
-        if (searchBtn) searchBtn.addEventListener('click', runSearch);
+        if (searchBtn) searchBtn.addEventListener('click', function (e) { e.preventDefault(); if (input.value.trim() !== '') runSearch(); });
         if (input) {
-            input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } });
+            input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (input.value.trim() !== '') runSearch();} });
             input.addEventListener('input', function () {
                 if (clearBtn) clearBtn.classList.toggle('hidden', input.value.trim().length === 0);
             });

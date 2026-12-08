@@ -7,7 +7,7 @@ namespace EventPlatform.API.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
-    [Authorize]
+    [Authorize(Roles = "Attendee")]
     public class FavoritesController : ControllerBase
     {
         private readonly IFavoriteService _favoriteService;

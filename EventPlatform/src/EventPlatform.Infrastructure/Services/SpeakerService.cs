@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
+using System.Linq.Expressions;
 using System.Threading.Tasks;
 
 namespace EventPlatform.Infrastructure.Services
@@ -23,63 +23,40 @@ namespace EventPlatform.Infrastructure.Services
         public async Task<List<SpeakerResponseDto>> GetAllAsync()
         {
             return await _db.Speakers
-                .Include(s => s.User)
-                .Include(s => s.Sessions)
                 .AsNoTracking()
-                .Select(s => MapToDto(s))
+                .Select(ToDto)
                 .ToListAsync();
         }
 
         public async Task<SpeakerResponseDto> GetByIdAsync(Guid id)
         {
-            var speaker = await _db.Speakers
-                .Include(s => s.User)
-                .Include(s => s.Sessions)
+            return await _db.Speakers
                 .AsNoTracking()
-                .FirstOrDefaultAsync(s => s.Id == id)
+                .Where(s => s.Id == id)
+                .Select(ToDto)
+                .FirstOrDefaultAsync()
                 ?? throw new KeyNotFoundException("Speaker not found.");
-
-            return MapToDto(speaker);
         }
 
         public async Task<SpeakerResponseDto> GetByUserIdAsync(Guid userId)
         {
-            var speaker = await _db.Speakers
-                .Include(s => s.User)
-                .Include(s => s.Sessions)
+            return await _db.Speakers
                 .AsNoTracking()
-                .FirstOrDefaultAsync(s => s.UserId == userId)
+                .Where(s => s.UserId == userId)
+                .Select(ToDto)
+                .FirstOrDefaultAsync()
                 ?? throw new KeyNotFoundException("Speaker profile not found.");
-
-            return MapToDto(speaker);
         }
 
         public async Task<SpeakerResponseDto> CreateAsync(CreateSpeakerDto dto, Guid userId)
         {
+            ValidateProfile(dto.Bio, dto.Company, dto.Designation);
             // Verify user exists and has Speaker role
-            var user = await _db.Users.FindAsync(userId)
-                ?? throw new KeyNotFoundException("User not found.");
+            if (!await _db.Users.AnyAsync(u => u.Id == userId))
+                throw new KeyNotFoundException("User not found.");
 
             if (await _db.Speakers.AnyAsync(s => s.UserId == userId))
                 throw new InvalidOperationException("Speaker profile already exists.");
-
-            var missingFields = new List<string>();
-
-            if (string.IsNullOrWhiteSpace(dto.Bio))
-                missingFields.Add("Bio");
-
-            if (string.IsNullOrWhiteSpace(dto.Company))
-                missingFields.Add("Company");
-
-            if (string.IsNullOrWhiteSpace(dto.Designation))
-                missingFields.Add("Designation");
-
-            if (missingFields.Any())
-            {
-                throw new ArgumentException(
-                    $"Please fill in the following required field(s): {string.Join(", ", missingFields)}.",
-                    nameof(dto));
-            }
 
             var speaker = new Speaker
             {
@@ -98,27 +75,10 @@ namespace EventPlatform.Infrastructure.Services
 
         public async Task<SpeakerResponseDto> UpdateAsync(Guid userId, UpdateSpeakerDto dto)
         {
+            ValidateProfile(dto.Bio, dto.Company, dto.Designation);
             var speaker = await _db.Speakers
                 .FirstOrDefaultAsync(s => s.UserId == userId)
                 ?? throw new KeyNotFoundException("Speaker profile not found.");
-
-            var missingFields = new List<string>();
-
-            if (string.IsNullOrWhiteSpace(dto.Bio))
-                missingFields.Add("Bio");
-
-            if (string.IsNullOrWhiteSpace(dto.Company))
-                missingFields.Add("Company");
-
-            if (string.IsNullOrWhiteSpace(dto.Designation))
-                missingFields.Add("Designation");
-
-            if (missingFields.Any())
-            {
-                throw new ArgumentException(
-                    $"Please fill in the following required field(s): {string.Join(", ", missingFields)}.",
-                    nameof(dto));
-            }
 
             speaker.Bio = dto.Bio;
             speaker.Company = dto.Company;
@@ -130,18 +90,31 @@ namespace EventPlatform.Infrastructure.Services
             return await GetByUserIdAsync(userId);
         }
 
-        private static SpeakerResponseDto MapToDto(Speaker s) => new()
+        private static readonly Expression<Func<Speaker, SpeakerResponseDto>> ToDto = s => new SpeakerResponseDto
         {
             Id = s.Id,
             UserId = s.UserId,
-            Name = s.User?.Name ?? string.Empty,
-            Email = s.User?.Email ?? string.Empty,
+            Name = s.User.Name ?? string.Empty,
+            Email = s.User.Email ?? string.Empty,
             Bio = s.Bio,
             Company = s.Company,
             Designation = s.Designation,
             PhotoUrl = s.PhotoUrl,
             LinkedInUrl = s.LinkedInUrl,
-            SessionCount = s.Sessions?.Count ?? 0
+            SessionCount = s.Sessions.Count()
         };
+
+        private static void ValidateProfile(string? bio, string? company, string? designation)
+        {
+            var missing = new List<string>();
+
+            if (string.IsNullOrWhiteSpace(bio)) missing.Add("Bio");
+            if (string.IsNullOrWhiteSpace(company)) missing.Add("Company");
+            if (string.IsNullOrWhiteSpace(designation)) missing.Add("Designation");
+
+            if (missing.Count > 0)
+                throw new ArgumentException(
+                    $"Please fill in the following required field(s): {string.Join(", ", missing)}.");
+        }
     }
 }

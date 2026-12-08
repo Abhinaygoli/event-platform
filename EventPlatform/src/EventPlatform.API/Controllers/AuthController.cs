@@ -30,6 +30,10 @@ namespace EventPlatform.API.Controllers
                 SetRefreshTokenCookie(refreshToken);
                 return Ok(response);
             }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
             catch (InvalidOperationException ex)
             {
                 return Conflict(new { message = ex.Message });
@@ -50,10 +54,8 @@ namespace EventPlatform.API.Controllers
                 SetRefreshTokenCookie(refreshToken);
                 return Ok(response);
             }
-            catch (UnauthorizedAccessException ex)
-            {
-                return Unauthorized(new { message = ex.Message });
-            }
+            catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+            catch (UnauthorizedAccessException ex) { return Unauthorized(new { message = ex.Message }); }
         }
 
         /// <summary>

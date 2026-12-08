@@ -90,8 +90,9 @@ function formatTime(dateStr) {
 const dayKey = d => new Date(d).toLocaleDateString('en-CA'); // yyyy-mm-dd (local)
 const dayToDate = key => new Date(key + 'T00:00:00');
 
-function getSessionStatus(start, end, now = new Date()) {
-    const s = new Date(start), e = new Date(end);
+function getSessionStatus(item, now = new Date()) {
+    if (item.status === 'Cancelled') return { key: 'cancelled', label: 'Cancelled' };  // same override as the server
+    const s = new Date(item.startTime), e = new Date(item.endTime);
     if (now < s) return { key: 'upcoming', label: 'Upcoming' };
     if (now <= e) return { key: 'live', label: 'Live now' };
     return { key: 'completed', label: 'Completed' };

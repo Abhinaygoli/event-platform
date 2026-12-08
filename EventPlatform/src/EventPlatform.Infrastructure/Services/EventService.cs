@@ -1,20 +1,21 @@
-﻿using EventPlatform.Application.DTOs.Common;
+﻿using EventPlatform.Application.CustomExceptions;
+using EventPlatform.Application.DTOs.Admin;
+using EventPlatform.Application.DTOs.Common;
 using EventPlatform.Application.DTOs.Events;
+using EventPlatform.Application.DTOs.Registrations;
 using EventPlatform.Application.DTOs.Sessions;
 using EventPlatform.Application.Interfaces;
 using EventPlatform.Domain.Entities;
 using EventPlatform.Domain.Enums;
 using EventPlatform.Infrastructure.Data;
+using EventPlatform.Infrastructure.Helpers;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage.ValueConversion.Internal;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Net.Sockets;
-using System.Reflection.Metadata;
 using System.Text;
 using System.Threading.Tasks;
-using EventPlatform.Application.CustomExceptions;
+using static Microsoft.EntityFrameworkCore.DbLoggerCategory;
 
 namespace EventPlatform.Infrastructure.Services
 {
@@ -33,65 +34,42 @@ namespace EventPlatform.Infrastructure.Services
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 50);
-            var query = _db.Events
-                .Include(e => e.Sessions)
-                .Include(e => e.Registrations)
-                .AsNoTracking();
+            var query = _db.Events.AsNoTracking();
 
             var total = await query.CountAsync();
             var sessionsCount = await query.Select(e => e.Sessions.Count).ToListAsync();
 
-            // Apply status filter
-            if (!string.IsNullOrEmpty(status))
-            {
-                var now = DateTime.UtcNow;
-                if (status == "upcoming")
-                {
-                    query = query.Where(e => e.StartDate > now);
-                }
-                if (status == "past")
-                {
-                    query = query.Where(e => e.EndDate < now);
-                }
-                if (status == "live")
-                {
-                    query = query.Where(e => e.StartDate <= now && e.EndDate >= now);
-                }
-            }
-
-            // Apply case-insensitive search filter (matches Title or Description)
-            if (!string.IsNullOrWhiteSpace(searchKey))
-            {
-                var key = searchKey.Trim().ToLower();
-                query = query.Where(e =>
-                    EF.Functions.Like(e.Title.ToLower(), $"%{key}%")
-                    || (e.Description != null && EF.Functions.Like(e.Description.ToLower(), $"%{key}%"))
-                );
-            }
+            query = ApplyEventFilters(query, status, searchKey);
 
             var eventsCount = await query.CountAsync();
-            var sessionsCount1 = await query.Select(e => e.Sessions.Count).ToListAsync();
 
-            var events = await query
-                .OrderBy(e => e.StartDate)
-                .ThenBy(e => e.Title)
+            var rows = await OrderEvents(query)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
+                .Select(e => new
+                {
+                    Event = e,
+                    SessionCount = e.Sessions.Count(),
+                    RegistrationCount = e.Registrations.Count()
+                })
                 .ToListAsync();
 
             // get registered event IDs for current user
+            // which of THIS page's events the current user is registered for
             HashSet<Guid> registeredIds = new();
             if (currentUserId.HasValue)
             {
+                var pageIds = rows.Select(r => r.Event.Id).ToList();
                 registeredIds = (await _db.Registrations
-                    .Where(r => r.UserId == currentUserId.Value)
+                    .Where(r => r.UserId == currentUserId.Value && pageIds.Contains(r.EventId))
                     .Select(r => r.EventId)
                     .ToListAsync()).ToHashSet();
             }
 
             return new PagedResultDto<EventResponseDto>
             {
-                Items = events.Select(e => MapToDto(e, registeredIds.Contains(e.Id))).ToList(),
+                Items = rows.Select(r => MapToDto(r.Event, registeredIds.Contains(r.Event.Id),
+                                                  r.SessionCount, r.RegistrationCount)).ToList(),
                 TotalCount = total,
                 SessionsCount = sessionsCount.Sum(),
                 CurrentCount = eventsCount,
@@ -102,25 +80,24 @@ namespace EventPlatform.Infrastructure.Services
         }
 
         // ── Get attendee's registered events (paged) ──────────────
+
         public async Task<PagedResultDto<EventResponseDto>> GetAttendeeRegisteredEventsAsync(
             int page, int pageSize, Guid userId, string? status, string? searchKey)
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 50);
 
-            // Get all event IDs registered by the user
-            var registeredEventIds = await _db.Registrations
-                .Where(r => r.UserId == userId)
-                .Select(r => r.EventId)
-                .ToListAsync();
+            var query = _db.Events.AsNoTracking()
+                .Where(e => e.Registrations.Any(r => r.UserId == userId));
 
-            if (registeredEventIds.Count == 0)
+            var total = await query.CountAsync();      // all the user's registered events, before tab and search
+
+            if (total == 0)
             {
                 return new PagedResultDto<EventResponseDto>
                 {
                     Items = new List<EventResponseDto>(),
                     TotalCount = 0,
-                    SessionsCount = 0,
                     CurrentCount = 0,
                     Page = page,
                     PageSize = pageSize,
@@ -128,55 +105,26 @@ namespace EventPlatform.Infrastructure.Services
                 };
             }
 
-            // Query only events the user is registered for
-            var query = _db.Events
-                .Where(e => registeredEventIds.Contains(e.Id))
-                .Include(e => e.Sessions)
-                .Include(e => e.Registrations)
-                .AsNoTracking();
-
-            // Apply status filter
-            if (!string.IsNullOrEmpty(status))
-            {
-                var now = DateTime.UtcNow;
-                if (status == "upcoming")
-                {
-                    query = query.Where(e => e.StartDate > now);
-                }
-                if (status == "past")
-                {
-                    query = query.Where(e => e.EndDate < now);
-                }
-                if (status == "live")
-                {
-                    query = query.Where(e => e.StartDate <= now && e.EndDate >= now);
-                }
-            }
-
-            // Apply case-insensitive search filter (matches Title or Description)
-            if (!string.IsNullOrWhiteSpace(searchKey))
-            {
-                var key = searchKey.Trim().ToLower();
-                query = query.Where(e =>
-                    EF.Functions.Like(e.Title.ToLower(), $"%{key}%")
-                    || (e.Description != null && EF.Functions.Like(e.Description.ToLower(), $"%{key}%"))
-                );
-            }
+            query = ApplyEventFilters(query, status, searchKey);
 
             var filteredCount = await query.CountAsync();
 
-            var events = await query
-                .OrderBy(e => e.StartDate)
-                .ThenBy(e => e.Title)
+            var rows = await OrderEvents(query)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
+                .Select(e => new
+                {
+                    Event = e,
+                    SessionCount = e.Sessions.Count(),
+                    RegistrationCount = e.Registrations.Count()
+                })
                 .ToListAsync();
 
             return new PagedResultDto<EventResponseDto>
             {
-                Items = events.Select(e => MapToDto(e, true)).ToList(), // Always true since filtered to registered events only
-                TotalCount = registeredEventIds.Count,
-                SessionsCount = events.Sum(e => e.Sessions?.Count ?? 0),
+                Items = rows.Select(r => MapToDto(r.Event, true, r.SessionCount, r.RegistrationCount)).ToList(),
+                TotalCount = total,
+                SessionsCount = rows.Sum(r => r.SessionCount),
                 CurrentCount = filteredCount,
                 Page = page,
                 PageSize = pageSize,
@@ -201,53 +149,30 @@ namespace EventPlatform.Infrastructure.Services
         // ── Get single event ──────────────────────────────────────
         public async Task<EventResponseDto> GetByIdAsync(Guid id, Guid? currentUserId)
         {
-            var ev = await _db.Events
-                .Include(e => e.Sessions)
-                .Include(e => e.Registrations)
-                .AsNoTracking()
-                .FirstOrDefaultAsync(e => e.Id == id)
+            var uid = currentUserId ?? Guid.Empty;     // Guid.Empty never matches a real user
+
+            var row = await _db.Events.AsNoTracking()
+                .Where(e => e.Id == id)
+                .Select(e => new
+                {
+                    Event = e,
+                    SessionCount = e.Sessions.Count(),
+                    RegistrationCount = e.Registrations.Count(),
+                    IsRegistered = e.Registrations.Any(r => r.UserId == uid)
+                })
+                .FirstOrDefaultAsync()
                 ?? throw new KeyNotFoundException("Event not found.");
 
-            bool isRegistered = currentUserId.HasValue &&
-                ev.Registrations.Any(r => r.UserId == currentUserId.Value);
-
-            return MapToDto(ev, isRegistered);
+            return MapToDto(row.Event, row.IsRegistered, row.SessionCount, row.RegistrationCount);
         }
 
         // ── Create event (Admin) ──────────────────────────────────
         public async Task<EventResponseDto> CreateAsync(CreateEventDto dto, Guid adminId)
         {
 
-            var missingFields = new List<string>();
+            ValidateEventFields(dto.Title, dto.Description, dto.Location, dto.StartDate, dto.EndDate);
 
-            if (string.IsNullOrWhiteSpace(dto.Title))
-                missingFields.Add("Title");
-
-            if (string.IsNullOrWhiteSpace(dto.Description))
-                missingFields.Add("Description");
-
-            if (string.IsNullOrWhiteSpace(dto.Location))
-                missingFields.Add("Location");
-
-            if (dto.StartDate == default || string.IsNullOrEmpty(dto.StartDate.ToString()))
-                missingFields.Add("Start date");
-
-            if (dto.EndDate == default || string.IsNullOrEmpty(dto.EndDate.ToString()))
-                missingFields.Add("End date");
-
-            if (missingFields.Any())
-            {
-                throw new ArgumentException(
-                    $"Please fill in the following required field(s): {string.Join(", ", missingFields)}.");
-            }
-
-            if (dto.EndDate <= dto.StartDate)
-            {
-                throw new ArgumentException(
-                    "End date must be after start date.");
-            }
-
-            if(dto.StartDate < DateTime.UtcNow)
+            if (dto.StartDate < DateTime.UtcNow)
             {
                 throw new ArgumentException(
                     "Start date cannot be in the past.");
@@ -273,8 +198,6 @@ namespace EventPlatform.Infrastructure.Services
         public async Task<EventResponseDto> UpdateAsync(Guid id, UpdateEventDto dto, Guid adminId)
         {
             var ev = await _db.Events
-                .Include(e => e.Sessions)
-                .Include(e => e.Registrations)
                 .FirstOrDefaultAsync(e => e.Id == id)
                 ?? throw new KeyNotFoundException("Event not found.");
 
@@ -284,35 +207,7 @@ namespace EventPlatform.Infrastructure.Services
                 now <= ev.EndDate ? "live" :
                                      "past";
 
-            var missingFields = new List<string>();
-
-            if (string.IsNullOrWhiteSpace(dto.Title))
-                missingFields.Add("Title");
-
-            if (string.IsNullOrWhiteSpace(dto.Description))
-                missingFields.Add("Description");
-
-            if (string.IsNullOrWhiteSpace(dto.Location))
-                missingFields.Add("Location");
-
-            if (dto.StartDate == default || string.IsNullOrEmpty(dto.StartDate.ToString()))
-                missingFields.Add("Start date");
-
-            if (dto.EndDate == default || string.IsNullOrEmpty(dto.EndDate.ToString()))
-                missingFields.Add("End date");
-
-            if (missingFields.Any())
-            {
-                throw new ArgumentException(
-                    $"Please fill in the following required field(s): {string.Join(", ", missingFields)}.");
-            }
-
-            if (dto.EndDate <= dto.StartDate)
-            {
-                throw new ArgumentException(
-                    "End date must be after start date.");
-            }
-
+            ValidateEventFields(dto.Title, dto.Description, dto.Location, dto.StartDate, dto.EndDate);
 
             // ---- Status-gated field restrictions ----
 
@@ -340,7 +235,7 @@ namespace EventPlatform.Infrastructure.Services
             {
                 var conflictingSessions = await _db.Sessions
                     .Where(s => s.EventId == ev.Id &&
-                                (s.StartTime < dto.StartDate || s.EndTime > dto.EndDate) && s.Status.ToString().ToLower() != "cancelled")
+                                (s.StartTime < dto.StartDate || s.EndTime > dto.EndDate) && s.Status != SessionStatus.Cancelled)
                     .Select(s => new { s.Id, s.Title, s.StartTime, s.EndTime })
                     .ToListAsync();
 
@@ -380,7 +275,7 @@ namespace EventPlatform.Infrastructure.Services
                 ev.Location = dto.Location;
             }
             await _db.SaveChangesAsync();
-            return MapToDto(ev, false);
+            return MapToDto(ev, false, await _db.Sessions.CountAsync(s => s.EventId == id),await RegistrationCountAsync(id));
         }
 
         // ── Delete event — FULL CASCADE SOFT DELETE (Admin) ──────────────────────────────────
@@ -400,7 +295,7 @@ namespace EventPlatform.Infrastructure.Services
 
             if (eventStatus == EventStatus.Completed || eventStatus == EventStatus.Live)
                 throw new InvalidOperationException(
-                    $"Cannot delete an event that is {eventStatus}. Archive it instead if you need to hide it.");
+                    $"Cannot delete an event that is {eventStatus}.");
 
             // Mark the event itself
             ev.IsDeleted = true;
@@ -418,45 +313,58 @@ namespace EventPlatform.Infrastructure.Services
         }
 
         // ── Register attendee to event ────────────────────────────
-        public async Task<MessageResponseDto> RegisterAsync(Guid eventId, Guid userId)
+        public async Task<EventRegistrationResponseDto> RegisterAsync(Guid eventId, Guid userId)
         {
-            if (!await _db.Events.AnyAsync(e => e.Id == eventId))
-                throw new KeyNotFoundException("Event not found.");
+            var ev = await _db.Events.AsNoTracking()
+                .Where(e => e.Id == eventId)
+                .Select(e => new { e.EndDate })
+                .FirstOrDefaultAsync()
+                ?? throw new KeyNotFoundException("Event not found.");
 
-            if (await _db.Events.AnyAsync(e => e.Id == eventId && DateTime.UtcNow > e.EndDate))
+            if (DateTime.UtcNow > ev.EndDate)
                 throw new InvalidOperationException("Registration closed. Event already completed.");
 
             var existing = await _db.Registrations
                 .IgnoreQueryFilters()
                 .FirstOrDefaultAsync(r => r.UserId == userId && r.EventId == eventId);
 
+            // Already registered (for example from another tab): success, so the UI converges
+            if (existing is { IsDeleted: false })
+                return new EventRegistrationResponseDto("You are already registered for this event.", await RegistrationCountAsync(eventId));
+
             if (existing != null)
             {
-                if (!existing.IsDeleted)
-                    throw new InvalidOperationException("Already registered for this event.");
                 existing.IsDeleted = false;
                 existing.RegisteredAt = DateTime.UtcNow;
-                await _db.SaveChangesAsync();
             }
             else
             {
                 _db.Registrations.Add(new Registration { UserId = userId, EventId = eventId });
             }
+
             await _db.SaveChangesAsync();
-            return new MessageResponseDto("Successfully registered for event.");
+            return new EventRegistrationResponseDto("Successfully registered for event.", await RegistrationCountAsync(eventId));
         }
 
         // ── Unregister attendee from event ────────────────────────
-        public async Task<MessageResponseDto> UnregisterAsync(Guid eventId, Guid userId)
+        public async Task<EventRegistrationResponseDto> UnregisterAsync(Guid eventId, Guid userId)
         {
             var reg = await _db.Registrations
-                .FirstOrDefaultAsync(r => r.UserId == userId && r.EventId == eventId)
-                ?? throw new KeyNotFoundException("Registration not found.");
+                .FirstOrDefaultAsync(r => r.UserId == userId && r.EventId == eventId);
 
-            //_db.Registrations.Remove(reg);
-            reg.IsDeleted = true;
-            await _db.SaveChangesAsync();
-            return new MessageResponseDto("Successfully unregistered from event.");
+            if (reg != null)                      // already unregistered elsewhere: still a success
+            {
+                var agenda = await _db.AgendaItems
+                    .Where(a => a.UserId == userId && a.Session.EventId == eventId).ToListAsync();
+                var favs = await _db.Favorites
+                    .Where(f => f.UserId == userId && f.Session.EventId == eventId).ToListAsync();
+                foreach (var a in agenda) a.IsDeleted = true;
+                foreach (var f in favs) f.IsDeleted = true;
+
+                reg.IsDeleted = true;
+                await _db.SaveChangesAsync();
+            }
+            return new EventRegistrationResponseDto("Successfully unregistered from event.", await RegistrationCountAsync(eventId));
         }
 
         public async Task<EventLocateDto?> LocateEventsAsync(Guid eventId, string status, int pageSize, string searchKey)
@@ -466,67 +374,64 @@ namespace EventPlatform.Infrastructure.Services
             var target = await _db.Events
                 .AsNoTracking()
                 .Where(e => e.Id == eventId)
-                .Select(e => new { e.Id, e.StartDate, e.Title, e.EndDate })
+                .Select(e => new { e.Id, e.StartDate, e.Title, e.EndDate, e.CreatedAt })
                 .FirstOrDefaultAsync();
 
             if (target == null)
                 return null;
 
-            IQueryable<Event> query = _db.Events.AsNoTracking();
-            // Apply status filter
-            if (!string.IsNullOrEmpty(status))
+            var query = ApplyEventFilters(_db.Events.AsNoTracking(), status, searchKey);
+            var matchesSearch = await query.AnyAsync(e => e.Id == eventId);
+
+            // position within the search results if it matches, otherwise within the whole tab
+            if (!matchesSearch)
             {
-                var now = DateTime.UtcNow;
-                if (status == "upcoming")
-                {
-                    query = query.Where(e => e.StartDate > now);
-                }
-                if (status == "past")
-                {
-                    query = query.Where(e => e.EndDate < now);
-                }
-                if (status == "live")
-                {
-                    query = query.Where(e => e.StartDate <= now && e.EndDate >= now);
-                }
+                query = ApplyEventFilters(_db.Events.AsNoTracking(), status, null);
+                // The search text hides it. Is it at least in this tab?
+                if (!await query.AnyAsync(e => e.Id == eventId))
+                    return null;                              // not in this tab either: nothing to locate (same as before)
             }
 
-            // Apply case-insensitive search filter (matches Title or Description)
-            if (!string.IsNullOrWhiteSpace(searchKey))
-            {
-                var key = searchKey.Trim().ToLower();
-                query = query.Where(e =>
-                    EF.Functions.Like(e.Title.ToLower(), $"%{key}%")
-                    || (e.Description != null && EF.Functions.Like(e.Description.ToLower(), $"%{key}%"))
-                );
-            }
-
-            var targetExistsInFilteredResult = await query.AnyAsync(e => e.Id == eventId);
-
-            if (!targetExistsInFilteredResult)
-                return null;
-
-            query = query.OrderBy(e => e.StartDate)
-                    .ThenBy(e => e.Title);
-            var countBefore = await query
-                .Where(e =>
-                    e.StartDate < target.StartDate ||
-                    (e.StartDate == target.StartDate &&
-                     string.Compare(e.Title, target.Title) < 0))
-                .CountAsync();
+            //query = query.OrderBy(e => e.StartDate).ThenBy(e => e.Title);
+            //var countBefore = await query
+            //    .Where(e =>
+            //        e.StartDate < target.StartDate ||
+            //        (e.StartDate == target.StartDate &&
+            //         string.Compare(e.Title, target.Title) < 0))
+            //    .CountAsync();
+            // events that sort strictly before the target on (StartDate, Title, CreatedAt)
+            // events that sort strictly before the target, in the same order as the list
+            var countBefore = await query.CountAsync(e =>
+                e.StartDate < target.StartDate ||
+                (e.StartDate == target.StartDate && string.Compare(e.Title, target.Title) < 0) ||
+                (e.StartDate == target.StartDate && e.Title == target.Title && e.CreatedAt < target.CreatedAt));
 
             var page = (countBefore / pageSize) + 1;
 
             return new EventLocateDto
             {
+                EventId = target.Id,
                 Page = page,
                 PageSize = pageSize,
-                EventId = target.Id
+                MatchesSearch = matchesSearch
             };
         }
 
+        public async Task<AdminActivityCountDto> GetSummaryAsync()
+        {
+            // one DbContext can't run queries in parallel, so these run one after another
+            var events = await _db.Events.CountAsync();
+            var sessions = await _db.Sessions.CountAsync();
+            var speakers = await _db.Speakers.CountAsync();
+            return new AdminActivityCountDto(events, sessions, speakers);
+        }
+
+        // Same expression GetByEventAsync uses for attendees, so the numbers agree
+        private Task<int> RegistrationCountAsync(Guid eventId) =>
+            _db.Registrations.Where(r => r.EventId == eventId).Select(r => r.UserId).Distinct().CountAsync();
+
         // ── Mapping helper ────────────────────────────────────────
-        private static EventResponseDto MapToDto(Event ev, bool isRegistered) => new()
+        private static EventResponseDto MapToDto(Event ev, bool isRegistered, int? sessionCount = null, int? registrationCount = null) => new()
         {
             Id = ev.Id,
             Title = ev.Title,
@@ -538,8 +443,8 @@ namespace EventPlatform.Infrastructure.Services
             BannerUrl = ev.BannerUrl,
             CreatedBy = ev.CreatedBy,
             CreatedAt = ev.CreatedAt,
-            SessionCount = ev.Sessions?.Count ?? 0,
-            RegistrationCount = ev.Registrations?.Count ?? 0,
+            SessionCount = sessionCount ?? ev.Sessions?.Count ?? 0,
+            RegistrationCount = registrationCount ?? ev.Registrations?.Count ?? 0,
             IsRegistered = isRegistered
         };
 
@@ -559,5 +464,46 @@ namespace EventPlatform.Infrastructure.Services
             return EventStatus.Completed;
         }
 
+        private static IQueryable<Event> ApplyEventFilters(IQueryable<Event> query, string? status, string? searchKey)
+        {
+            if (!string.IsNullOrEmpty(status))
+            {
+                var now = DateTime.UtcNow;
+                if (status == "upcoming") query = query.Where(e => e.StartDate > now);
+                if (status == "past") query = query.Where(e => e.EndDate < now);
+                if (status == "live") query = query.Where(e => e.StartDate <= now && e.EndDate >= now);
+            }
+
+            if (!string.IsNullOrWhiteSpace(searchKey))
+            {
+                var key = searchKey.Trim().ToLower();
+                query = query.Where(e =>
+                    EF.Functions.Like(e.Title.ToLower(), $"%{key}%")
+                    || (e.Description != null && EF.Functions.Like(e.Description.ToLower(), $"%{key}%")));
+            }
+            return query;
+        }
+
+        private static void ValidateEventFields(string? title, string? description, string? location, DateTime startDate, DateTime endDate)
+        {
+            var missing = new List<string>();
+            if (string.IsNullOrWhiteSpace(title)) missing.Add("Title");
+            if (string.IsNullOrWhiteSpace(description)) missing.Add("Description");
+            if (string.IsNullOrWhiteSpace(location)) missing.Add("Location");
+            if (startDate == default || string.IsNullOrEmpty(startDate.ToString())) missing.Add("Start date");
+            if (endDate == default || string.IsNullOrEmpty(endDate.ToString())) missing.Add("End date");
+
+            if (missing.Count > 0)
+                throw new ArgumentException(
+                    $"Please fill in the following required field(s): {string.Join(", ", missing)}.");
+
+            if (endDate <= startDate)
+                throw new ArgumentException("End date must be after start date.");
+        }
+
+        private static IOrderedQueryable<Event> OrderEvents(IQueryable<Event> q) =>
+            q.OrderBy(e => e.StartDate)
+             .ThenBy(e => e.Title)
+             .ThenBy(e => e.CreatedAt);     // same date and title: oldest first
     }
 }

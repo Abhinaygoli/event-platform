@@ -84,8 +84,15 @@ const syncAgendaViewUrl = () => window.syncAgendaUrl &&
     syncAgendaUrl(agendaState.eventId, agendaState.autoPicked ? '' : (agendaState.activeDay || ''));
 
 function showAgendaError(err) {
+    agendaState.loaded = false;
     const el = document.getElementById('agenda-results') || document.getElementById('agenda-list');
     if (el) el.innerHTML = `<div class="error-state">${escapeHtml(err.message)}</div>`;
+}
+
+// called by the dashboard when another section opens, so the next visit does a full load
+function resetAgendaView() {
+    clearInterval(agendaState.timer);   // no need to keep re-rendering badges on a hidden section
+    agendaState.loaded = false;
 }
 
 // ---------- API ----------
@@ -137,6 +144,7 @@ async function loadMyAgenda({ eventId = '', day = '' } = {}) {
     <div id="agenda-results"><div class="loading-spinner"></div></div>`;
 
     try {
+        st.loaded = false;
         st.cache.clear(); st.activeDay = null; st.sessions = [];
         //await Promise.all([loadAgendaEventDetails(), loadDays()]);
         await loadAgendaEventDetails();
@@ -144,7 +152,7 @@ async function loadMyAgenda({ eventId = '', day = '' } = {}) {
         await loadDays();
 
         if (st.days.length) {
-            if (dayList().includes(day)) await selectDay(day, { manual: true });
+            if (dayList().includes(day)) await selectDay(day, { manual: true, refreshDays: false });
             else await selectDay(pickDefaultDay(dayList()));
         } else { renderControls(); renderResults(); syncAgendaViewUrl(); }
         st.loaded = true;
@@ -153,7 +161,7 @@ async function loadMyAgenda({ eventId = '', day = '' } = {}) {
         clearInterval(st.timer);
         st.timer = setInterval(() => {
             if (!st.loadingDay) { renderControls(); renderResults(); }
-        }, 300_000);
+        }, 60_000);
     } catch (err) {
         container.innerHTML = `<div class="error-state">${escapeHtml(err.message)}</div>`;
     }
@@ -162,8 +170,10 @@ async function loadMyAgenda({ eventId = '', day = '' } = {}) {
 // URL -> view. Called on first load, refresh and Back/Forward.
 async function applyAgendaRoute({ eventId = '', day = '' } = {}) {
     const st = agendaState;
+    // Opening the agenda (first visit, refresh, or coming back from another section):
     if (!st.loaded) return loadMyAgenda({ eventId, day });
 
+    // Already inside the agenda: only day / event changes (tab, select, Back/Forward)
     if (eventId && !st.events.some(e => String(e.id) === eventId)) {   // unknown event id in the URL
         eventId = ''; day = '';
         syncAgendaViewUrl();
@@ -174,7 +184,7 @@ async function applyAgendaRoute({ eventId = '', day = '' } = {}) {
     if (!day && !st.autoPicked && st.days.length) return selectDay(pickDefaultDay(dayList()));   // Back to a URL without a day
 }
 
-async function selectDay(day, { manual = false } = {}) {
+async function selectDay(day, { manual = false, refreshDays = manual } = {}) {
     const st = agendaState;
     const eventId = st.eventId;
     const key = `${eventId}|${day}`;
@@ -192,10 +202,12 @@ async function selectDay(day, { manual = false } = {}) {
 
     try {
         // on a user click, also refresh the day summary so tab counts stay correct
-        const [data, days] = await Promise.all([
-            fetchDay(day, eventId),
-            manual ? fetchDays(eventId) : Promise.resolve(null)
-        ]);
+        // const [data, days] = await Promise.all([
+        //     fetchDay(day, eventId),
+        //     refreshDays ? fetchDays(eventId) : Promise.resolve(null)
+        // ]);
+        const daysFetched = refreshDays ? fetchDays(eventId).catch(() => null) : Promise.resolve(null);
+        const [data, days] = await Promise.all([fetchDay(day, eventId), daysFetched]);
         st.cache.set(key, data);
         if (myReq !== st.reqId) return;       // user clicked something else meanwhile
 
@@ -280,7 +292,7 @@ function renderControls() {
         const active = d.date === st.activeDay;
         const isPast = new Date(d.lastEndTime) < now;
         const hasLive = active && !st.loadingDay &&
-            st.sessions.some(s => getSessionStatus(s.startTime, s.endTime, now).key === 'live');
+            st.sessions.some(s => getSessionStatus(s, now).key === 'live');
         return `
       <button type="button" role="tab" aria-selected="${active}"
               class="agenda-tab ${active ? 'active' : ''} ${isPast ? 'is-past' : ''}"
@@ -294,9 +306,11 @@ function renderControls() {
 
     const info = st.days.find(d => d.date === st.activeDay);
     const total = info ? info.count : 0;
+    const cancelled = info ? info.cancelledCount : 0;
+    const active = total - cancelled;
     const completed = st.loadingDay ? 0 :
-        st.sessions.filter(s => getSessionStatus(s.startTime, s.endTime, now).key === 'completed').length;
-    const shown = st.hideCompleted ? total - completed : total;
+        st.sessions.filter(s => getSessionStatus(s, now).key === 'completed').length;
+    const shown = st.hideCompleted ? active - completed : active;
     const fullDate = dayToDate(st.activeDay).toLocaleDateString([], {
         weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
     });
@@ -310,7 +324,7 @@ function renderControls() {
       <div class="agenda-toolbar-left">
         <span class="agenda-current-day">${fullDate}</span>
         <span class="agenda-summary">
-          ${st.hideCompleted ? `${shown} of ${total}` : total} session${total === 1 ? '' : 's'}${hint}
+          ${st.hideCompleted ? `${shown} of ${active}` : active} session${active === 1 ? '' : 's'}${cancelled ? ` · ${cancelled} cancelled` : ''}${hint}
         </span>
       </div>
       <div class="agenda-toolbar-right">
@@ -363,9 +377,7 @@ function renderResults() {
     }
 
     const now = new Date();
-    const all = [...st.sessions]
-        .sort((a, b) => new Date(a.startTime) - new Date(b.startTime))
-        .map(s => ({ ...s, _st: getSessionStatus(s.startTime, s.endTime, now) }));
+    const all = st.sessions.map(s => ({ ...s, _st: getSessionStatus(s, now) }));   // the server already orders them
     const visible = st.hideCompleted ? all.filter(s => s._st.key !== 'completed') : all;
 
     if (!visible.length) {
@@ -434,12 +446,12 @@ async function removeFromAgenda(sessionId, itemId) {
 }
 
 
-const favState = { events: [], eventId: '', total: 0, reqId: 0, filterKey: '', loaded: false };
+const favState = { events: [], eventId: '', total: 0, reqId: 0, filterKey: '' };
 window.favUrl = { event: id => window.goToFavoriteEvent ? goToFavoriteEvent(id) : setFavoriteEvent(id) };
 
 async function applyFavoritesRoute({ eventId = '' } = {}) {
-    if (!favState.loaded) return loadMyFavorites({ eventId });
-    if (eventId !== favState.eventId) return setFavoriteEvent(eventId);
+    return loadMyFavorites({ eventId });
+    // if (eventId !== favState.eventId) return setFavoriteEvent(eventId);
 }
 
 async function loadMyFavorites({ eventId = '' } = {}) {
@@ -473,7 +485,7 @@ async function fetchFavorites() {
 
         st.events = data.events;
         st.total = data.totalCount;
-        st.loaded = true;
+        //st.loaded = true;
         document.getElementById('stat-favorites').textContent = data.totalCount;  // always the overall total
         renderFavFilter(data.items.length);
         renderFavorites(data.items);
@@ -506,7 +518,7 @@ function renderFavFilter(shown) {
     <div class="agenda-filter">
       <label for="fav-event-select">Event</label>
       <select id="fav-event-select" class="agenda-event-select" onchange="favUrl.event(this.value)">
-        <option value="">All events (${st.total})</option>
+        <option value="">All events</option>
         ${st.events.map(e => `
           <option value="${escapeHtml(e.id)}" ${String(e.id) === st.eventId ? 'selected' : ''}>
             ${escapeHtml(e.title)} (${e.count})
@@ -531,9 +543,10 @@ function renderFavorites(items) {
     }
 
     el.innerHTML = items.map(f => `
-    <div class="favorite-card card" id="fav-${escapeHtml(f.id)}">
+    <div class="favorite-card card ${f.isCancelled ? 'is-cancelled' : ''}" id="fav-${escapeHtml(f.id)}">
       <div class="fav-body">
-        <div class="fav-title">${escapeHtml(f.sessionTitle)}</div>
+        <div class="fav-title">${escapeHtml(f.sessionTitle)}
+        ${f.isCancelled ? `<span class="session-status status-cancelled">Cancelled</span>` : ''}</div>
         <div class="fav-meta">
           ${escapeHtml(f.eventTitle)}
           ${f.speakerName ? ` · 🎤 ${escapeHtml(f.speakerName)}` : ''}
@@ -555,6 +568,9 @@ async function removeFavorite(sessionId, itemId) {
         await fetchFavorites();   // keeps the current filter; refreshes counts and the stat card
     } catch (err) { showToast(err.message, 'error'); }
 }
+
+
+// window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); })
 
 // async function loadMyFavorites() {
 //     const container = document.getElementById('favorites-list');

@@ -31,7 +31,7 @@ async function loadSessionsForEvent(eventId, page = 1, status, pageSize = 5, opt
         currentSessionsPageSize = pageSize;
         if (typeof syncEventSessionsUrl === 'function') syncEventSessionsUrl(status, page, pageSize);
 
-        renderSessions(data.items, data.totalCount, data.attendeeCount, container);
+        renderSessions(data.items, data.totalCount, data.attendeeCount, container, data.isRegistered);
         // currentSessions = data.items;
         // renderSessions(currentSessions,container,"live");
         //renderPagination(data, 'sessions-pagination', (p) => loadSessionsForEvent(eventId, p, status, pageSize), {
@@ -53,7 +53,7 @@ async function loadSessionsForEvent(eventId, page = 1, status, pageSize = 5, opt
     }
 }
 
-function renderSessions(sessions, totalCount, attendeeCount, container) {
+function renderSessions(sessions, totalCount, attendeeCount, container, isRegistered = false) {
     // const now = new Date();
     // const filteredSessions = sessions.filter(s => {
     //     const start = new Date(s.startTime);
@@ -87,11 +87,12 @@ function renderSessions(sessions, totalCount, attendeeCount, container) {
     }
 
     const role = Auth.getRole();
+    const canSave = role === 'Attendee' && isRegistered;
     // Update stat chips only if they exist (on event-detail page)
     const sessionCountChip = document.getElementById("session-count-chip");
     const attendeeCountChip = document.getElementById("attendee-count-chip");
-    if (sessionCountChip) sessionCountChip.innerHTML = `📋 ${totalCount} Sessions`;
-    if (attendeeCountChip) attendeeCountChip.innerHTML = `👥 ${attendeeCount} Attendees`;
+    if (sessionCountChip) sessionCountChip.innerHTML = totalCount == 1 ? `📋 ${totalCount} Session` : `📋 ${totalCount} Sessions`
+    if (attendeeCountChip) attendeeCountChip.innerHTML = attendeeCount == 1 ? `👥 ${attendeeCount} Attendee` : `👥 ${attendeeCount} Attendees`
 
     container.innerHTML = sessions.map(s => `
     <div class="session-card card" id="session-${s.id}" data-session-id="${s.id}">
@@ -121,8 +122,8 @@ function renderSessions(sessions, totalCount, attendeeCount, container) {
  
       <div class="session-footer">
         <div class="session-counts">
-          <span>📋 ${s.agendaCount}</span>
-          <span>❤️ ${s.favoriteCount}</span>
+          <span data-count="agenda">📋 ${s.agendaCount}</span>
+          <span data-count="favorites">❤️ ${s.favoriteCount}</span>
           <span>👥 ${s.maxCapacity} cap</span>
         </div>
  
@@ -150,27 +151,36 @@ function renderSessions(sessions, totalCount, attendeeCount, container) {
                   <option value="Upcoming">Upcoming</option>
                 </select>` : ''))}
           </div>` : ''}
- 
-        ${(role === 'Attendee') ? `
-          <div class="session-actions">
-           ${s.status === 'Completed' || s.status === 'Cancelled' ? ''
-           :
-            `<button
-              id="agenda-btn-${s.id}"
-              class="btn btn-sm ${s.isInAgenda ? 'btn-primary' : 'btn-ghost'}"
-              onclick="toggleAgenda('${s.id}', ${s.isInAgenda})">
-              ${s.isInAgenda ? '✓ In Agenda' : '+ Agenda'}
-            </button>
-            <button
-              id="fav-btn-${s.id}"
-              class="btn btn-sm btn-ghost"
-              onclick="toggleFavorite('${s.id}', ${s.isFavorited})">
-              ${s.isFavorited ? '❤️' : '🤍'}
-            </button>`}
-          </div>` : ''}
+
+        ${canSave ? attendeeSessionActions(s) : ''}
       </div>
     </div>
   `).join('');
+}
+
+function attendeeSessionActions(s) {
+    const open = s.status === 'Upcoming' || s.status === 'Live';
+
+    if (open) {
+        return `
+          <div class="session-actions">
+            <button id="agenda-btn-${s.id}" class="btn btn-sm ${s.isInAgenda ? 'btn-primary' : 'btn-ghost'}"
+                    onclick="toggleAgenda('${s.id}', ${s.isInAgenda})">
+              ${s.isInAgenda ? '✓ In Agenda' : '+ Agenda'}
+            </button>
+            <button id="fav-btn-${s.id}" class="btn btn-sm btn-ghost"
+                    onclick="toggleFavorite('${s.id}', ${s.isFavorited})">
+              ${s.isFavorited ? '❤️' : '🤍'}
+            </button>
+          </div>`;
+    }
+
+    // Completed / Cancelled: no add actions, show saved state read-only (removal lives on My Agenda / Favorites)
+    const chips = [
+        s.isInAgenda ? `<span class="saved-chip">✓ In your agenda</span>` : '',
+        s.isFavorited ? `<span class="saved-chip">❤️ Favorited</span>` : ''
+    ].join('');
+    return chips ? `<div class="session-actions">${chips}</div>` : '';
 }
 
 //document.querySelectorAll(".session-tab").forEach(tab => {
@@ -711,37 +721,26 @@ async function toggleAgenda(sessionId, isInAgenda) {
     if (btn) { btn.classList.add('btn-loading'); btn.disabled = true; }
 
     try {
+        let res;
         if (isInAgenda) {
-            await apiFetch(`/api/agenda/${sessionId}`, { method: 'DELETE' });
-            if (btn) {
-                btn.classList.remove('btn-loading');
-                btn.disabled = false;
-                btn.textContent = '+ Agenda';
-                btn.classList.remove('btn-primary');
-                btn.classList.add('btn-ghost');
-            }
+            res = await apiFetch(`/api/agenda/${sessionId}`, { method: 'DELETE' });
             showToast('Removed from agenda.');
         } else {
-            await apiFetch(`/api/agenda/${sessionId}`, { method: 'POST' });
-            if (btn) {
-                btn.classList.remove('btn-loading');
-                btn.disabled = false;
-                btn.textContent = '✓ In Agenda';
-                btn.classList.remove('btn-ghost');
-                btn.classList.add('btn-primary');
-            }   
-            showToast('Added to agenda!');
+            res = await apiFetch(`/api/agenda/${sessionId}`, { method: 'POST' });
+            showToast(res?.message || 'Added to agenda!');
         }
-        // reload sessions to refresh button states
-        //const eventId = getCurrentEventId();
-        //const eventId = data.eventId;
-        let activeTab = getActiveTab('session-tabs', 'session-tab')
-        // if (eventId) loadSessionsForEvent(eventId, 1, activeTab);
 
-        // toggle state
-        btn && btn.setAttribute('onclick', `toggleAgenda('${sessionId}', ${!isInAgenda})`);
+        const nowSaved = !isInAgenda;
+        if (btn) {
+            btn.textContent = nowSaved ? '✓ In Agenda' : '+ Agenda';
+            btn.classList.toggle('btn-primary', nowSaved);
+            btn.classList.toggle('btn-ghost', !nowSaved);
+            btn.setAttribute('onclick', `toggleAgenda('${sessionId}', ${nowSaved})`);
+        }
+        setSessionCount(sessionId, 'agenda', res?.count);
     } catch (err) {
         showToast(err.message, 'error');
+    } finally {
         if (btn) { btn.classList.remove('btn-loading'); btn.disabled = false; }
     }
 }
@@ -749,20 +748,24 @@ async function toggleAgenda(sessionId, isInAgenda) {
 // ── Attendee: toggle favorite ─────────────────────────────────
 async function toggleFavorite(sessionId, isFavorited) {
     const btn = document.getElementById(`fav-btn-${sessionId}`);
-    if (btn) { btn.disabled = true; }
+    if (btn) btn.disabled = true;
 
     try {
+        let res;
         if (isFavorited) {
-            await apiFetch(`/api/favorites/${sessionId}`, { method: 'DELETE' });
-            if (btn) btn.textContent = '🤍';
+            res = await apiFetch(`/api/favorites/${sessionId}`, { method: 'DELETE' });
             showToast('Removed from favorites.');
         } else {
-            await apiFetch(`/api/favorites/${sessionId}`, { method: 'POST' });
-            if (btn) btn.textContent = '❤️';
-            showToast('Added to favorites.');
+            res = await apiFetch(`/api/favorites/${sessionId}`, { method: 'POST' });
+            showToast(res?.message || 'Added to favorites.');
         }
-        // toggle state
-        btn && btn.setAttribute('onclick', `toggleFavorite('${sessionId}', ${!isFavorited})`);
+
+        const nowSaved = !isFavorited;
+        if (btn) {
+            btn.textContent = nowSaved ? '❤️' : '🤍';
+            btn.setAttribute('onclick', `toggleFavorite('${sessionId}', ${nowSaved})`);
+        }
+        setSessionCount(sessionId, 'favorites', res?.count);
     } catch (err) {
         showToast(err.message, 'error');
     } finally {
@@ -834,6 +837,12 @@ function highlightSessionRow(sessionId) {
     row.scrollIntoView({ behavior: 'smooth', block: 'center' });
     row.classList.add('session-row-highlight');
     setTimeout(() => row.classList.remove('session-row-highlight'), 4000);
+}
+
+function setSessionCount(sessionId, kind, count) {
+    const el = document.querySelector(`#session-${sessionId} [data-count="${kind}"]`);
+    if (!el || typeof count !== 'number') return;     // ignore a missing count rather than showing garbage
+    el.textContent = `${kind === 'agenda' ? '📋' : '❤️'} ${count}`;
 }
 
 //Validate session form fields
@@ -984,7 +993,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const eventId = getCurrentEventId();
     if (eventId && document.getElementById('sessions-list')) {
         //loadSessionsForEvent(eventId, 1, "live");
-        loadSpeakersDropdown();
+        if (Auth.getRole().toLowerCase() === 'admin') {
+            loadSpeakersDropdown();
+        }
         //loadSpeakersDropdown('edit-s-speaker'); // for edit modal too
     }
 });

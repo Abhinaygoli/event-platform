@@ -1,5 +1,7 @@
 ﻿using EventPlatform.Application.DTOs.Common;
 using EventPlatform.Application.DTOs.Events;
+using EventPlatform.Application.DTOs.Registrations;
+using EventPlatform.Application.DTOs.Admin;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,10 +18,12 @@ namespace EventPlatform.Application.Interfaces
         Task<EventResponseDto> CreateAsync(CreateEventDto dto, Guid adminId);
         Task<EventResponseDto> UpdateAsync(Guid id, UpdateEventDto dto, Guid adminId);
         Task DeleteAsync(Guid id);
-        Task<MessageResponseDto> RegisterAsync(Guid eventId, Guid userId);
-        Task<MessageResponseDto> UnregisterAsync(Guid eventId, Guid userId);
+        Task<EventRegistrationResponseDto> RegisterAsync(Guid eventId, Guid userId);
+        Task<EventRegistrationResponseDto> UnregisterAsync(Guid eventId, Guid userId);
         Task<PagedResultDto<EventResponseDto>> GetAttendeeRegisteredEventsAsync(int page, int pageSize, Guid userId, string? status, string? searchKey);
 
         Task<EventLocateDto?> LocateEventsAsync(Guid eventId, string status, int pageSize, string searchKey);
+
+        Task<AdminActivityCountDto> GetSummaryAsync();
     }
 }

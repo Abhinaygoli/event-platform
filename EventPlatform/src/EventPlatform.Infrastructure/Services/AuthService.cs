@@ -31,6 +31,10 @@ namespace EventPlatform.Infrastructure.Services
         //Register
         public async Task<(AuthResponseDto response, string refreshToken)> RegisterAsync(RegisterDto dto)
         {
+            var email = dto.Email.Trim().ToLowerInvariant();
+            if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(dto.Password) || string.IsNullOrEmpty(dto.Name) || string.IsNullOrEmpty(dto.Role))
+                throw new ArgumentException("Email, password, name, and role are required.");
+
             if (await _db.Users.AnyAsync(u => u.Email == dto.Email.ToLower()))
                 throw new InvalidOperationException("Email already registered.");
 
@@ -54,11 +58,14 @@ namespace EventPlatform.Infrastructure.Services
         //Login 
         public async Task<(AuthResponseDto response, string refreshToken)> LoginAsync(LoginDto dto)
         {
-            var user = await _db.Users
-                .FirstOrDefaultAsync(u => u.Email == dto.Email.ToLower())
-                ?? throw new UnauthorizedAccessException("Invalid email or password.");
+            var email = dto.Email.Trim().ToLower();
+            if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(dto.Password))
+                throw new ArgumentException("Email and password are required.");
 
-            if (!BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
+            var user = await _db.Users
+                .FirstOrDefaultAsync(u => u.Email == dto.Email.ToLower().Trim());
+
+            if (user == null || !BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
                 throw new UnauthorizedAccessException("Invalid email or password.");
 
             return await GenerateTokensAsync(user);
@@ -68,6 +75,8 @@ namespace EventPlatform.Infrastructure.Services
         public async Task<(AuthResponseDto response, string newRefreshToken)> RefreshTokenAsync(
             string refreshToken)
         {
+            if (string.IsNullOrEmpty(refreshToken))
+                throw new UnauthorizedAccessException("No active session. Please log in.");
             // Look for a user with this exact token that is still valid
             var user = await _db.Users
                 .FirstOrDefaultAsync(u =>

@@ -33,21 +33,36 @@
     };
 
     let lastListKey = null;
-    const primed = {};
+    // The three stat cards are visible on every section: one small call on page load fills all of them.
+    // Each section still updates its own card when its loader runs (agenda days, favorites, my registrations),
+    // and agenda / favorites load lazily when their section is opened.
+    let statsRequested = false;
 
-    // Keeps the three stat cards filled whichever section the user lands on
-    // (the old code loaded agenda, favorites and my-events on page load).
-    function prime(current) {
-        if (current !== 'agenda' && !primed.agenda) { primed.agenda = true; loadMyAgenda(); }
-        if (current !== 'favorites' && !primed.favorites) { primed.favorites = true; loadMyFavorites(); }
-        if (current !== 'events' && !primed.events) { primed.events = true; loadMyEvents({ page: 1, pageSize: 12, status: 'live', searchKey: '' }); }
+    // fill only cards that still show the placeholder, so a late summary can never overwrite a fresher value from a section loader
+    function fillCard(id, value) {
+        const el = document.getElementById(id);
+        if (el && el.textContent.trim() === '—') el.textContent = value;
+        // if (el) el.textContent = value;
+    }
+
+    function loadStatCards() {
+        if (statsRequested) return;
+        statsRequested = true;
+        return apiFetch('/api/agenda/my-activity-counts')
+            .then(function (s) {
+                fillCard('stat-agenda', s.agendaCount);
+                fillCard('stat-favorites', s.favoritesCount);
+                fillCard('stat-registrations', s.registrationsCount);
+            })
+            .catch(function () { /* cards stay as the placeholder until their section loads */ });
     }
 
     function showSection(name) {
         Object.keys(SECTION_IDS).forEach(function (key) {
             document.getElementById(SECTION_IDS[key]).classList.toggle('hidden', key !== name);
         });
-        prime(name);
+        loadStatCards();
+        if (name !== 'agenda') resetAgendaView();// leaving the agenda: next visit reloads with a spinner
     }
 
     function setActiveTab(tab) {
@@ -123,7 +138,6 @@
 
     document.addEventListener('DOMContentLoaded', async function () {
         if (!(await Router.guard({ roles: ['Attendee'] }))) return;
-
         initPageRole();
         const name = Auth.getName();
         document.getElementById('att-name').textContent = name;
@@ -135,9 +149,10 @@
 
         const runSearch = function () { return attendee.update({ q: (input ? input.value : '').trim(), page: 1 }); };
 
-        if (searchBtn) searchBtn.addEventListener('click', runSearch);
+        //If we enter anything clear button appers, if we didn't hit search before and hit on clear again API is happening to be called with empty string, so we need to check for that and not call API in that case.
+        if (searchBtn) searchBtn.addEventListener('click', function (e) { e.preventDefault(); if(input.value.trim() !== '') runSearch(); });
         if (input) {
-            input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } });
+            input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if(input.value.trim() !== '') runSearch(); } });
             input.addEventListener('input', function () {
                 if (clearBtn) clearBtn.classList.toggle('hidden', input.value.trim().length === 0);
             });
@@ -150,6 +165,8 @@
         // used by the "Clear search" buttons (clear icon + empty-state button)
         window.clearEventSearch = function () {
             if (input) { input.value = ''; input.focus(); }
+            if (clearBtn) clearBtn.classList.add('hidden');
+            if (!Router.read(EVENTS_SCHEMA).q) return;
             return attendee.update({ q: '', page: 1 });
         };
 

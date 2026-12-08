@@ -736,6 +736,21 @@
     box-shadow: var(--shadow-card), 0 0 24px rgba(52,211,153,.08);
 }
 
+.status-cancelled {
+    background: rgba(248,113,113,.12);
+    color: var(--error);
+    border-color: rgba(248,113,113,.3);
+}
+
+.agenda-item.is-cancelled .agenda-title {
+    color: var(--text-secondary);
+    text-decoration: line-through;
+}
+
+.agenda-item.is-cancelled .agenda-time strong {
+    color: var(--text-secondary);
+}
+
 /* ---------- Status pills ---------- */
 .session-status {
     padding: 3px 11px;
@@ -902,6 +917,17 @@
     color: var(--text-secondary);
     white-space: nowrap;
 }
+.favorite-card.is-cancelled .fav-title {
+    color: var(--text-secondary);
+    text-decoration: line-through;
+}
+
+.fav-title .session-status {
+    display: inline-block;
+    margin-left: 8px;
+    text-decoration: none;
+}
+/* inline-block, so the strike-through skips the pill */
 
 /* ── Modal ─────────────────────────────────────────────────── */
 .modal-overlay {

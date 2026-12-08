@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace EventPlatform.Infrastructure.Services
+namespace EventPlatform.Infrastructure.Helpers
 {
     /// <summary>
     /// Centralizes the soft-delete cascade logic for a Session.

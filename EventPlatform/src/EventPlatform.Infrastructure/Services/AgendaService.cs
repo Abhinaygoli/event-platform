@@ -2,7 +2,9 @@
 using EventPlatform.Application.DTOs.Common;
 using EventPlatform.Application.Interfaces;
 using EventPlatform.Domain.Entities;
+using EventPlatform.Domain.Enums;
 using EventPlatform.Infrastructure.Data;
+using EventPlatform.Infrastructure.Helpers;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -26,6 +28,9 @@ namespace EventPlatform.Infrastructure.Services
             return await UserAgenda(userId, eventId)
                 .Where(a => a.Session.StartTime >= fromUtc && a.Session.StartTime < toUtc)
                 .OrderBy(a => a.Session.StartTime)
+                .ThenBy(a => a.Session.Title)
+                .ThenBy(a => a.AddedAt)       // same time and title: the order the user added them
+                .ThenBy(a => a.Id)            // safety net: always unique
                 .Select(a => new AgendaItemResponseDto
                 {
                     Id = a.Id,
@@ -46,12 +51,18 @@ namespace EventPlatform.Infrastructure.Services
         {
             var rows = await UserAgenda(userId, eventId)
                 .GroupBy(a => a.Session.StartTime.AddMinutes(tzOffsetMinutes).Date)   // group by the user's local day
-                .Select(g => new { Day = g.Key, Count = g.Count(), LastEnd = g.Max(a => a.Session.EndTime) })
+                .Select(g => new
+                {
+                    Day = g.Key,
+                    Count = g.Count(),
+                    Cancelled = g.Count(a => a.Session.Status == SessionStatus.Cancelled),
+                    LastEnd = g.Max(a => a.Session.EndTime)
+                })
                 .OrderBy(x => x.Day)
                 .ToListAsync();
 
             return rows.Select(r => new AgendaDaySummaryDto(
-                r.Day.ToString("yyyy-MM-dd"), r.Count,
+                r.Day.ToString("yyyy-MM-dd"), r.Count, r.Cancelled,
                 DateTime.SpecifyKind(r.LastEnd, DateTimeKind.Utc))).ToList();
         }
 
@@ -63,6 +74,8 @@ namespace EventPlatform.Infrastructure.Services
                 .Select(r => new { r.EventId, r.Event.Title, r.Event.StartDate, r.Event.EndDate })
                 .Distinct()
                 .OrderBy(e => e.StartDate)
+                .ThenBy(e => e.Title)
+                .ThenBy(e => e.EventId)
                 .ToListAsync();
 
             // Fetch agenda items count for this user
@@ -86,47 +99,64 @@ namespace EventPlatform.Infrastructure.Services
             )).ToList();
         }
 
-        public async Task<MessageResponseDto> AddToAgendaAsync(Guid sessionId, Guid userId)
+        public async Task<SessionSaveResponseDto> AddToAgendaAsync(Guid sessionId, Guid userId)
         {
-            if (!await _db.Sessions.AnyAsync(s => s.Id == sessionId))
-                throw new KeyNotFoundException("Session not found.");
+            await SessionAccess.EnsureCanSaveSessionAsync(_db, sessionId, userId);
 
             // Check including soft-deleted rows (IgnoreQueryFilters)
             var existing = await _db.AgendaItems
                 .IgnoreQueryFilters()
                 .FirstOrDefaultAsync(a => a.UserId == userId && a.SessionId == sessionId);
 
+            // Already saved (for example from another tab): success, so the UI converges
+            if (existing is { IsDeleted: false })
+                return new SessionSaveResponseDto("Session is already in your agenda.", await AgendaCountAsync(sessionId));
+
             if (existing != null)
             {
-                if (!existing.IsDeleted)
-                    throw new InvalidOperationException("Session already in your agenda.");
-
-                // Previously removed — restore it instead of inserting new
+                // Previously removed: restore it instead of inserting a new row
                 existing.IsDeleted = false;
                 existing.AddedAt = DateTime.UtcNow;
-                await _db.SaveChangesAsync();
-                return new MessageResponseDto("Session added to your agenda.");
+            }
+            else
+            {
+                _db.AgendaItems.Add(new AgendaItem { UserId = userId, SessionId = sessionId });
             }
 
-            _db.AgendaItems.Add(new AgendaItem { UserId = userId, SessionId = sessionId });
             await _db.SaveChangesAsync();
-            return new MessageResponseDto("Session added to your agenda.");
+            return new SessionSaveResponseDto("Session added to your agenda.", await AgendaCountAsync(sessionId));
         }
 
-        public async Task<MessageResponseDto> RemoveFromAgendaAsync(Guid sessionId, Guid userId)
+        public async Task<SessionSaveResponseDto> RemoveFromAgendaAsync(Guid sessionId, Guid userId)
         {
             var item = await _db.AgendaItems
-                .FirstOrDefaultAsync(a => a.UserId == userId && a.SessionId == sessionId)
-                ?? throw new KeyNotFoundException("Session not in your agenda.");
+                .FirstOrDefaultAsync(a => a.UserId == userId && a.SessionId == sessionId);
 
-            //_db.AgendaItems.Remove(item);
-            item.IsDeleted = true;
-            await _db.SaveChangesAsync();
-            return new MessageResponseDto("Session removed from your agenda.");
+            if (item != null)               // already removed elsewhere: still a success
+            {
+                item.IsDeleted = true;
+                await _db.SaveChangesAsync();
+            }
+            return new SessionSaveResponseDto("Session removed from your agenda.", await AgendaCountAsync(sessionId));
+        }
+
+        public async Task<MyActivityCountsDto> GetMyActivityCountsAsync(Guid userId, CancellationToken ct = default)
+        {
+            // Awaited one after another on purpose: a DbContext instance does not support parallel queries.
+            // The agenda count must follow the same rules as /api/agenda/days, because the client sums those day counts too.
+            var agenda = await _db.AgendaItems.CountAsync(a => a.UserId == userId, ct);
+            var favorites = await _db.Favorites.CountAsync(f => f.UserId == userId, ct);
+            var registrations = await _db.Registrations.CountAsync(r => r.UserId == userId, ct);
+
+            return new MyActivityCountsDto(agenda, favorites, registrations);
         }
 
         private IQueryable<AgendaItem> UserAgenda(Guid userId, Guid? eventId) =>
             _db.AgendaItems.AsNoTracking()
                 .Where(a => a.UserId == userId && (eventId == null || a.Session.EventId == eventId));
+
+        // The soft-delete filter excludes removed rows, so this matches the counts on the session list
+        private Task<int> AgendaCountAsync(Guid sessionId) =>
+            _db.AgendaItems.CountAsync(a => a.SessionId == sessionId);
     }
 }

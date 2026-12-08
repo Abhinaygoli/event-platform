@@ -17,6 +17,8 @@ namespace EventPlatform.Application.DTOs.Common
 
         public int AttendeeCount { get; set; } // optional, for events listing
 
+        public bool IsRegistered { get; set; } // optional, for events listing
+
         public int RegisteredEventCount { get; set; } // optional, for user dashboard
         public int Page { get; set; }
         public int PageSize { get; set; }

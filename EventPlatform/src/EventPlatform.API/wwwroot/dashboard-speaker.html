@@ -108,16 +108,16 @@
             </div>
             <form class="modal-form" onsubmit="handleSaveProfile(event)">
                 <div class="form-group">
-                    <label class="form-label">Bio</label>
+                    <label class="form-label">Bio *</label>
                     <textarea id="sp-bio" class="form-input" rows="3" placeholder="Tell attendees about yourself..."></textarea>
                 </div>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
                     <div class="form-group">
-                        <label class="form-label">Company</label>
+                        <label class="form-label">Company *</label>
                         <input id="sp-company" class="form-input" placeholder="e.g. Microsoft" />
                     </div>
                     <div class="form-group">
-                        <label class="form-label">Designation</label>
+                        <label class="form-label">Designation *</label>
                         <input id="sp-designation" class="form-input" placeholder="e.g. Senior Engineer" />
                     </div>
                 </div>
@@ -152,17 +152,17 @@
     <script>
 
 
-        document.addEventListener('DOMContentLoaded', async () => {
-            //Auth.requireAuth();
-            const ok = await requireAuthWithRefresh();  // ← replaces Auth.requireAuth()
-            if (!ok) return;
-            if (Auth.getRole() !== 'Speaker') { Auth.redirectByRole(); return; }
-            initPageRole();
-            document.getElementById('spk-name').textContent = Auth.getName();
-            document.getElementById('spk-avatar').textContent = Auth.getName()?.charAt(0)?.toUpperCase() || 'S';
+        // document.addEventListener('DOMContentLoaded', async () => {
+        //     //Auth.requireAuth();
+        //     const ok = await requireAuthWithRefresh();  // ← replaces Auth.requireAuth()
+        //     if (!ok) return;
+        //     if (Auth.getRole() !== 'Speaker') { Auth.redirectByRole(); return; }
+        //     initPageRole();
+        //     document.getElementById('spk-name').textContent = Auth.getName();
+        //     document.getElementById('spk-avatar').textContent = Auth.getName()?.charAt(0)?.toUpperCase() || 'S';
 
-            await loadSpeakerProfile();
-        });
+        //     await loadSpeakerProfile();
+        // });
 
         // tab click
         // document.querySelectorAll(".speaker-session-tab").forEach(tab => {
