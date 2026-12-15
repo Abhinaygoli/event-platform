@@ -176,6 +176,11 @@ async function apiFetch(endpoint, options = {}) {
     const makeRequest = async (token) => {
         const headers = { 'Content-Type': 'application/json', ...options.headers };
         if (token) headers['Authorization'] = `Bearer ${token}`;
+        // tells the server which realtime connection made this call, so it doesn't echo the update back
+        if (typeof Realtime !== 'undefined') {
+            const cid = Realtime.connectionId();
+            if (cid) headers['X-Connection-Id'] = cid;
+        }
         try {
             return await fetch(`${API_BASE}${endpoint}`, { ...options, headers, credentials: 'include' });
         } catch {

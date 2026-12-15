@@ -17,7 +17,6 @@ namespace EventPlatform.Application.Interfaces
         Task<SessionResponseDto> UpdateAsync(Guid id, UpdateSessionDto dto);
         Task<MessageResponseDto> UpdateStatusAsync(Guid id, UpdateSessionStatusDto dto);
         Task DeleteAsync(Guid id);
-
-        Task<SessionLocateResultDto?> LocateSessionAsync(Guid eventId, Guid sessionId, string status, int pageSize);
+        Task<SessionLocateResultDto?> LocateSessionAsync(Guid eventId, Guid sessionId, string? status, int pageSize);
     }
 }

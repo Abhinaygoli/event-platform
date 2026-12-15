@@ -11,5 +11,6 @@ namespace EventPlatform.Application.DTOs.Sessions
         public int Page { get; set; }
         public int PageSize { get; set; }
         public Guid SessionId { get; set; }
+        public string Tab { get; set; } = string.Empty;
     }
 }

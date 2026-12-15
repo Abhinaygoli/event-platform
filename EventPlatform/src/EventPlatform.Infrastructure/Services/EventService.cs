@@ -1,4 +1,5 @@
-﻿using EventPlatform.Application.CustomExceptions;
+﻿using EventPlatform.Application.Constants;
+using EventPlatform.Application.CustomExceptions;
 using EventPlatform.Application.DTOs.Admin;
 using EventPlatform.Application.DTOs.Common;
 using EventPlatform.Application.DTOs.Events;
@@ -22,10 +23,14 @@ namespace EventPlatform.Infrastructure.Services
     public class EventService : IEventService
     {
         private readonly AppDbContext _db;
+        private readonly INotificationService _notifications;
+        private readonly IRealtimePublisher _realtime;
 
-        public EventService(AppDbContext db)
+        public EventService(AppDbContext db, INotificationService notifications, IRealtimePublisher realtime)
         {
             _db = db;
+            _notifications = notifications;
+            _realtime = realtime;
         }
 
         // ── Get all events (paged) ────────────────────────────────
@@ -230,7 +235,7 @@ namespace EventPlatform.Infrastructure.Services
 
             if(isUpcoming && dto.StartDate <= DateTime.UtcNow)
                 throw new InvalidOperationException("Start date cannot be in the past.");
-
+            var cancelledSessions = new List<(Guid Id, string Title)>();
             if (!locked && (dto.StartDate != ev.StartDate || dto.EndDate != ev.EndDate))
             {
                 var conflictingSessions = await _db.Sessions
@@ -256,10 +261,11 @@ namespace EventPlatform.Infrastructure.Services
                         .ToListAsync())
                     {
                         s.Status = SessionStatus.Cancelled; // adjust to your actual status mechanism
+                        cancelledSessions.Add((s.Id, s.Title));
                     }
                 }
             }
-
+            var detailsChanged = dto.StartDate != ev.StartDate || dto.EndDate != ev.EndDate || dto.Location != ev.Location;
             // ---- Apply only what's allowed ----
 
             if (eventStatus != "past")
@@ -275,6 +281,17 @@ namespace EventPlatform.Infrastructure.Services
                 ev.Location = dto.Location;
             }
             await _db.SaveChangesAsync();
+            // sessions cancelled by the date change: tell the people who had them in their agenda
+            foreach (var cs in cancelledSessions)
+                await _notifications.NotifySessionAgendaUsersAsync(cs.Id, ev.Id,
+                    NotificationTypes.SessionCancelled, $"Session \"{cs.Title}\" has been cancelled.");
+
+            if (cancelledSessions.Count > 0)
+                await _realtime.PushSessionsChangedAsync(ev.Id, Guid.Empty);
+            // if the event's dates or location changed, notify all registrants
+            if (detailsChanged)
+                await _notifications.NotifyEventRegistrantsAsync(ev.Id,
+                    NotificationTypes.EventUpdated, $"Event \"{ev.Title}\" has new dates or location.");
             return MapToDto(ev, false, await _db.Sessions.CountAsync(s => s.EventId == id),await RegistrationCountAsync(id));
         }
 
@@ -297,6 +314,7 @@ namespace EventPlatform.Infrastructure.Services
                 throw new InvalidOperationException(
                     $"Cannot delete an event that is {eventStatus}.");
 
+            var registrantIds = ev.Registrations.Select(r => r.UserId).Distinct().ToList();
             // Mark the event itself
             ev.IsDeleted = true;
 
@@ -310,6 +328,8 @@ namespace EventPlatform.Infrastructure.Services
                 SessionCascadeHelper.MarkSessionDeleted(session);
 
             await _db.SaveChangesAsync();
+            await _notifications.NotifyUsersAsync(registrantIds, null,
+                NotificationTypes.EventCancelled, $"Event \"{ev.Title}\" has been cancelled.");
         }
 
         // ── Register attendee to event ────────────────────────────

@@ -116,6 +116,11 @@ function renderEvents(events, container) {
               onclick="openEditEvent(${JSON.stringify(ev).replace(/"/g, '&quot;')})">
               Edit
             </button>
+            ${ev.status !== 'Completed' ? `
+            <button class="btn btn-ghost btn-sm"
+              onclick="openAnnounceModal('${ev.id}', ${JSON.stringify(ev.title).replace(/"/g, '&quot;')})">
+              📢 Announce
+            </button>` : ''}
             ${ev.status !== 'Live' && ev.status !== 'Completed' ? `
             <button class="btn btn-ghost btn-sm" style="color:var(--error)"
               onclick="deleteEvent('${ev.id}', '${container.id}')">
@@ -1151,10 +1156,17 @@ function renderAdminEventActions(ev) {
             status === 'past' ? `<span class="event-completed-badge">✓ Completed</span>` :
                 `<span class="event-upcoming-badge">Upcoming</span>`;
 
+    const announceBtn = status === 'past' ? '' : `
+        <button class="btn btn-ghost"
+          onclick="openAnnounceModal('${ev.id}', ${JSON.stringify(ev.title).replace(/"/g, '&quot;')})">
+          📢 Announce
+        </button>`;
+
     return `
       <div class="event-detail-actions" style="display:flex;gap:10px;flex-wrap:wrap">
         ${statusBadge}
         ${editBtn}
+        ${announceBtn}
       </div>`;
 }
 

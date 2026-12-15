@@ -76,9 +76,8 @@ function renderSessions(sessions, totalCount, attendeeCount, container, isRegist
         // Update stat chips only if they exist (on event-detail page)
         const sessionCountChip = document.getElementById("session-count-chip");
         const attendeeCountChip = document.getElementById("attendee-count-chip");
-        if (sessionCountChip) sessionCountChip.innerHTML = `📋 ${totalCount} Sessions`;
-        if (attendeeCountChip) attendeeCountChip.innerHTML = `👥 ${attendeeCount} Attendees`;
-
+        if (sessionCountChip) sessionCountChip.innerHTML = `📋 ${totalCount} ${totalCount === 1 ? 'Session' : 'Sessions'}`;
+        if (attendeeCountChip) attendeeCountChip.innerHTML = `👥 ${attendeeCount} ${attendeeCount === 1 ? 'Attendee' : 'Attendees'}`;
         container.innerHTML = `<div class="empty-state">
       <div class="empty-icon">🎙</div>
       <h3>No sessions scheduled yet</h3>
@@ -826,6 +825,17 @@ async function jumpToSession(eventId, tab, sessionId, pageSize = currentSessions
         highlightSessionRow(sessionId);
     } catch (err) {
         showToast('Could not locate the session', 'error');
+    }
+}
+
+async function openSessionFromNotification(eventId, sessionId) {
+    try {
+        const size = currentSessionsPageSize || 5;
+        const loc = await apiFetch(`/api/sessions/locate?eventId=${encodeURIComponent(eventId)}&sessionId=${encodeURIComponent(sessionId)}&pageSize=${size}`);
+        // the page is already known, so jumpToSession skips its own locate call
+        await jumpToSession(eventId, loc.tab, sessionId, size, loc.page);
+    } catch (_) {
+        showToast('That session is no longer available.', 'info');     // locate returns 404 for a deleted session
     }
 }
 

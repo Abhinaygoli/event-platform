@@ -118,7 +118,7 @@ namespace EventPlatform.API.Controllers
         public async Task<IActionResult> LocateSession(
             [FromQuery] Guid eventId,
             [FromQuery] Guid sessionId,
-            [FromQuery] string status,
+            [FromQuery] string? status = null,
             [FromQuery] int pageSize = 5)
         {
             var result = await _sessionService.LocateSessionAsync(eventId, sessionId, status, pageSize);

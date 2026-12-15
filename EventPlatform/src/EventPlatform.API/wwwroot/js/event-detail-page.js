@@ -70,11 +70,67 @@
     document.addEventListener('DOMContentLoaded', function () {
         initPageRole();
         Router.renderNavAuth();
-
+        NotificationBell.init();
         document.querySelectorAll('.session-tab').forEach(function (btn) {
             btn.addEventListener('click', function () { goToEventSessionTab(btn.dataset.tab); });
         });
 
-        detail.apply();
+        // Notification clicked on another page: find the session's tab and page BEFORE the first render,
+        // write them into the URL, so the list is loaded once, already in the right place
+        async function applyPendingSessionToUrl() {
+            var pending = null;
+            try {
+                pending = JSON.parse(sessionStorage.getItem('ep_open_session') || 'null');
+                sessionStorage.removeItem('ep_open_session');                 // one-shot
+            } catch (e) { }
+            if (!pending || String(pending.eventId || '').toLowerCase() !== eventId.toLowerCase()) return null;
+            if (Date.now() - pending.at > 60000) return null;                // stale, ignore
+
+            try {
+                var size = Router.read(SESSIONS_SCHEMA).size;
+                var loc = await apiFetch('/api/sessions/locate?eventId=' + encodeURIComponent(eventId) +
+                    '&sessionId=' + encodeURIComponent(pending.sessionId) + '&pageSize=' + size);
+                Router.go(detail.urlFor('', { tab: loc.tab, page: loc.page, size: size }), { replace: true });
+                return pending.sessionId;
+            } catch (e) {
+                showToast('That session is no longer available.', 'info');
+                return null;
+            }
+        }
+
+        //detail.apply();
+        applyPendingSessionToUrl().then(function (sessionId) {
+            return detail.apply().then(function () {
+                if (sessionId) highlightSessionRow(sessionId);
+            });
+        });
+        // live session counts
+        Realtime.on('counts', c => {
+            const card = document.getElementById(`session-${c.sessionId}`);
+            if (!card) return;
+            if (c.agendaCount != null) card.querySelector('[data-count="agenda"]')?.replaceChildren(`📋 ${c.agendaCount}`);
+            if (c.favoriteCount != null) card.querySelector('[data-count="favorites"]')?.replaceChildren(`❤️ ${c.favoriteCount}`);
+        });
+        // session status / edits pushed by the server: reload the current session list (debounced)
+        var sessionsRefreshTimer;
+        function setSessionChip(n) {
+            var chip = document.getElementById('session-count-chip');
+            if (chip) chip.innerHTML = n === 1 ? '📋 1 Session' : '📋 ' + n + ' Sessions';
+        }
+
+        Realtime.on('sessionsChanged', function (d) {
+            // the chip is event-wide: update it for everyone straight from the payload (no API call)
+            if (d && d.sessionCount != null) setSessionChip(d.sessionCount);
+
+            // reload the list only if the change touches the tab on screen
+            var tab = Router.read(SESSIONS_SCHEMA).tab;
+            if (d && (d.fromTab || d.toTab) && d.fromTab !== tab && d.toTab !== tab) return;
+
+            clearTimeout(sessionsRefreshTimer);
+            sessionsRefreshTimer = setTimeout(function () { detail.apply(); }, 600);
+        });
+        Realtime.on('resync', function () { detail.apply(); });   // catch up after a dropped connection
+        Realtime.joinEvent(eventId);
+        Realtime.start();
     });
 })();

@@ -17,10 +17,12 @@ namespace EventPlatform.Infrastructure.Services
     public class FavoriteService : IFavoriteService
     {
         private readonly AppDbContext _db;
+        private readonly IRealtimePublisher _realtime;
 
-        public FavoriteService(AppDbContext db)
+        public FavoriteService(AppDbContext db, IRealtimePublisher realtime)
         {
             _db = db;
+            _realtime = realtime;
         }
 
         public async Task<FavoritesResponseDto> GetMyFavoritesAsync(Guid userId, Guid? eventId)
@@ -93,7 +95,9 @@ namespace EventPlatform.Infrastructure.Services
             }
 
             await _db.SaveChangesAsync();
-            return new SessionSaveResponseDto("Session added to favorites.", await FavoriteCountAsync(sessionId));
+            var count = await FavoriteCountAsync(sessionId);
+            await SessionRealtime.PushCountsAsync(_db, _realtime, sessionId, null, count);
+            return new SessionSaveResponseDto("Session added to favorites.", count);
         }
 
         public async Task<SessionSaveResponseDto> RemoveFavoriteAsync(Guid sessionId, Guid userId)
@@ -101,12 +105,10 @@ namespace EventPlatform.Infrastructure.Services
             var fav = await _db.Favorites
                 .FirstOrDefaultAsync(f => f.UserId == userId && f.SessionId == sessionId);
 
-            if (fav != null)
-            {
-                fav.IsDeleted = true;
-                await _db.SaveChangesAsync();
-            }
-            return new SessionSaveResponseDto("Session removed from favorites.", await FavoriteCountAsync(sessionId));
+            if (fav != null) { fav.IsDeleted = true; await _db.SaveChangesAsync(); }
+            var count = await FavoriteCountAsync(sessionId);
+            if (fav != null) await SessionRealtime.PushCountsAsync(_db, _realtime, sessionId, null, count);
+            return new SessionSaveResponseDto("Session removed from favorites.", count);
         }
 
         private Task<int> FavoriteCountAsync(Guid sessionId) =>

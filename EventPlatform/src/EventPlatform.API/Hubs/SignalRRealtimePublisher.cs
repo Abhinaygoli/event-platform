@@ -1,0 +1,44 @@
+﻿using EventPlatform.Application.DTOs.Notifications;
+using EventPlatform.Application.Interfaces;
+using Microsoft.AspNetCore.SignalR;
+
+namespace EventPlatform.API.Hubs
+{
+    public class SignalRRealtimePublisher : IRealtimePublisher
+    {
+        private readonly IHubContext<NotificationHub> _hub;
+        private readonly ILogger<SignalRRealtimePublisher> _logger;
+        private readonly IHttpContextAccessor _http;
+
+        public SignalRRealtimePublisher(IHubContext<NotificationHub> hub, ILogger<SignalRRealtimePublisher> logger, IHttpContextAccessor http)
+        { _hub = hub; _logger = logger; _http = http; }
+
+        public Task PushNotificationAsync(Guid userId, NotificationDto n) =>
+            SafeSend(NotificationHub.UserGroup(userId), "ReceiveNotification", n);
+
+        public Task PushSessionCountsAsync(Guid eventId, SessionCountsDto c) =>
+            SafeSend(NotificationHub.EventGroup(eventId), "SessionCountsChanged", c, excludeOrigin: true);
+
+        public Task PushSessionsChangedAsync(Guid eventId, Guid sessionId, string? fromTab = null, string? toTab = null, int? sessionCount = null) =>
+            SafeSend(NotificationHub.EventGroup(eventId), "SessionsChanged",
+             new { eventId, sessionId, fromTab, toTab, sessionCount }, excludeOrigin: true);
+
+        private async Task SafeSend(string group, string method, object payload, bool excludeOrigin = false)
+        {
+            try
+            {
+                // the connection that made this HTTP request (null for the background service)
+                var origin = excludeOrigin
+                    ? _http.HttpContext?.Request.Headers["X-Connection-Id"].FirstOrDefault()
+                    : null;
+
+                IClientProxy target = string.IsNullOrEmpty(origin)
+                    ? _hub.Clients.Group(group)
+                    : _hub.Clients.GroupExcept(group, new[] { origin });
+
+                await target.SendAsync(method, payload);
+            }
+            catch (Exception ex) { _logger.LogWarning(ex, "SignalR push {Method} to {Group} failed", method, group); }
+        }
+    }
+}

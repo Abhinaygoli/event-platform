@@ -1,4 +1,5 @@
-﻿using EventPlatform.Application.DTOs.Common;
+﻿using EventPlatform.Application.Constants;
+using EventPlatform.Application.DTOs.Common;
 using EventPlatform.Application.DTOs.Sessions;
 using EventPlatform.Application.Interfaces;
 using EventPlatform.Domain.Entities;
@@ -21,10 +22,15 @@ namespace EventPlatform.Infrastructure.Services
     public class SessionService : ISessionService
     {
         private readonly AppDbContext _db;
+        private readonly INotificationService _notifications;
 
-        public SessionService(AppDbContext db)
+        private readonly IRealtimePublisher _realtime;
+
+        public SessionService(AppDbContext db, INotificationService notifications, IRealtimePublisher realtime)
         {
             _db = db;
+            _notifications = notifications;
+            _realtime = realtime;
         }
 
         // ── Get sessions by event (paged) ─────────────────────────
@@ -252,7 +258,10 @@ namespace EventPlatform.Infrastructure.Services
 
             _db.Sessions.Add(session);
             await _db.SaveChangesAsync();
-
+            await _notifications.NotifyEventRegistrantsAsync(session.EventId,
+                NotificationTypes.SessionAdded, $"New session added: \"{session.Title}\".", session.Id);
+            await _realtime.PushSessionsChangedAsync(session.EventId, session.Id, null, "upcoming",
+            await _db.Sessions.CountAsync(s => s.EventId == session.EventId));
             // reload with includes
             return await GetByIdAsync(session.Id, null);
         }
@@ -314,6 +323,10 @@ namespace EventPlatform.Infrastructure.Services
                 throw new InvalidOperationException(
                     $"Cannot change the speaker once the session is {sessionStatus}.");
 
+            var timeChanged = !locked && (dto.StartTime != session.StartTime || dto.EndTime != session.EndTime);
+            var fromTab = SessionTabs.Of(session.Status, session.StartTime, session.EndTime);
+            var roomChanged = !locked && dto.Room != session.Room;
+
             // ---- Apply only what's allowed ----
             session.Description = dto.Description; // always editable
             session.Tags = dto.Tags;                 // always editable
@@ -333,6 +346,17 @@ namespace EventPlatform.Infrastructure.Services
                 session.MaxCapacity = dto.MaxCapacity;
 
             await _db.SaveChangesAsync();
+            var change = (timeChanged, roomChanged) switch
+            {
+                (true, true) => $"has been rescheduled and moved to {(string.IsNullOrWhiteSpace(session.Room) ? "a new room" : session.Room)}",
+                (true, false) => "has been rescheduled",
+                (false, true) => $"has moved to {(string.IsNullOrWhiteSpace(session.Room) ? "a new room" : session.Room)}",
+                _ => null
+            };
+            if (change != null)
+                await _notifications.NotifySessionAgendaUsersAsync(session.Id, session.EventId,
+                    NotificationTypes.SessionUpdated, $"Session \"{session.Title}\" {change}.");
+            await _realtime.PushSessionsChangedAsync(session.EventId, session.Id, fromTab, SessionTabs.Of(session.Status, session.StartTime, session.EndTime));
             return await GetByIdAsync(session.Id, null);
         }
 
@@ -359,7 +383,7 @@ namespace EventPlatform.Infrastructure.Services
 
             if (!Enum.TryParse<SessionStatus>(dto.Status, true, out var parsed))
                 throw new ArgumentException($"Invalid status. Valid: Upcoming, Live, Completed, Cancelled");
-
+            var fromTab = SessionTabs.Of(session.Status, session.StartTime, session.EndTime);
             // If dates provided, validate and update them
             if (dto.StartTime.HasValue && dto.EndTime.HasValue)
             {
@@ -375,8 +399,24 @@ namespace EventPlatform.Infrastructure.Services
                 session.EndTime = dto.EndTime.Value;
             }
 
+            var previous = session.Status;
             session.Status = parsed;
             await _db.SaveChangesAsync();
+
+            if (previous != parsed)
+            {
+                var (type, msg) = parsed switch
+                {
+                    SessionStatus.Live => (NotificationTypes.SessionLive, $"Session \"{session.Title}\" is now live."),
+                    SessionStatus.Cancelled => (NotificationTypes.SessionCancelled, $"Session \"{session.Title}\" has been cancelled."),
+                    SessionStatus.Upcoming when previous == SessionStatus.Cancelled
+                                            => (NotificationTypes.SessionUpdated, $"Session \"{session.Title}\" is back on the schedule."),
+                    _ => (null, null)
+                };
+                if (type != null)
+                    await _notifications.NotifySessionAgendaUsersAsync(session.Id, session.EventId, type, msg!);
+            }
+            await _realtime.PushSessionsChangedAsync(session.EventId, session.Id, fromTab, SessionTabs.Of(session.Status, session.StartTime, session.EndTime));
             return new MessageResponseDto($"Session status updated to {parsed}.");
         }
 
@@ -397,25 +437,39 @@ namespace EventPlatform.Infrastructure.Services
 
             // Reuse the EXACT same cascade logic EventService uses —
             // defined once in SessionCascadeHelper, never duplicated
+            var agendaUserIds = session.AgendaItems.Select(a => a.UserId).Distinct().ToList();
+            var title = session.Title;
+            var eventId = session.EventId;
+            var fromTab = SessionTabs.Of(session.Status, session.StartTime, session.EndTime);
             SessionCascadeHelper.MarkSessionDeleted(session);
 
             await _db.SaveChangesAsync();
+
+            // after the save:
+            await _notifications.NotifyUsersAsync(agendaUserIds, eventId,
+                NotificationTypes.SessionCancelled, $"Session \"{title}\" has been removed from the schedule.");
+            await _realtime.PushSessionsChangedAsync(eventId, id, fromTab, null,
+            await _db.Sessions.CountAsync(s => s.EventId == eventId));
         }
 
         // ── Locate session in paginated list ───────────────────────
         public async Task<SessionLocateResultDto?> LocateSessionAsync(
-            Guid eventId, Guid sessionId, string status, int pageSize)
+            Guid eventId, Guid sessionId, string? status, int pageSize)
         {
             pageSize = Math.Clamp(pageSize, 1, 50);
 
             var target = await _db.Sessions
                .AsNoTracking()
                .Where(s => s.Id == sessionId && s.EventId == eventId)
-               .Select(s => new { s.Id, s.StartTime, s.Title, s.CreatedAt })
+               .Select(s => new { s.Id, s.StartTime, s.EndTime, s.Status, s.Title, s.CreatedAt })
                .FirstOrDefaultAsync();
 
             if (target == null)
                 return null;
+
+            // No tab given (notification links): work out the tab the session is in right now
+            if (string.IsNullOrWhiteSpace(status))
+                status = SessionTabs.Of(target.Status, target.StartTime, target.EndTime);
 
             var query = ApplySessionStatusFilter(
                  _db.Sessions.AsNoTracking().Where(s => s.EventId == eventId), status);
@@ -432,7 +486,8 @@ namespace EventPlatform.Infrastructure.Services
             {
                 Page = page,
                 PageSize = pageSize,
-                SessionId = target.Id
+                SessionId = target.Id,
+                Tab = status
             };
         }
 

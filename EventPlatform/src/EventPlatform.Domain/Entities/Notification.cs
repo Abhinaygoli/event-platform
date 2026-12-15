@@ -12,9 +12,13 @@ namespace EventPlatform.Domain.Entities
         public Guid Id { get; set; } = Guid.NewGuid();
         public Guid UserId { get; set; }
         public string Message { get; set; } = string.Empty;
-        public NotificationType Type { get; set; } = NotificationType.General;
+        public string Type { get; set; } = string.Empty;
         public bool IsRead { get; set; } = false;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+        public Guid? EventId { get; set; } 
+
+        public Guid? SessionId { get; set; }
 
         // Navigation
         public User User { get; set; } = null!;

@@ -35,6 +35,7 @@
 
     document.addEventListener('DOMContentLoaded', function () {
         Router.renderNavAuth();
+        NotificationBell.init();
         eventsPage.apply();
     });
 })();

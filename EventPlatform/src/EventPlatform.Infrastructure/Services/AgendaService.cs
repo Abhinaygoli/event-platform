@@ -17,10 +17,12 @@ namespace EventPlatform.Infrastructure.Services
     public class AgendaService : IAgendaService
     {
         private readonly AppDbContext _db;
+        private readonly IRealtimePublisher _realtime;
 
-        public AgendaService(AppDbContext db)
+        public AgendaService(AppDbContext db, IRealtimePublisher realtime)
         {
             _db = db;
+            _realtime = realtime;
         }
 
         public async Task<List<AgendaItemResponseDto>> GetMyAgendaAsync(Guid userId, DateTime fromUtc, DateTime toUtc, Guid? eventId)
@@ -124,7 +126,9 @@ namespace EventPlatform.Infrastructure.Services
             }
 
             await _db.SaveChangesAsync();
-            return new SessionSaveResponseDto("Session added to your agenda.", await AgendaCountAsync(sessionId));
+            var count = await AgendaCountAsync(sessionId);
+            await SessionRealtime.PushCountsAsync(_db, _realtime, sessionId, count, null);
+            return new SessionSaveResponseDto("Session added to your agenda.", count);
         }
 
         public async Task<SessionSaveResponseDto> RemoveFromAgendaAsync(Guid sessionId, Guid userId)
@@ -132,12 +136,10 @@ namespace EventPlatform.Infrastructure.Services
             var item = await _db.AgendaItems
                 .FirstOrDefaultAsync(a => a.UserId == userId && a.SessionId == sessionId);
 
-            if (item != null)               // already removed elsewhere: still a success
-            {
-                item.IsDeleted = true;
-                await _db.SaveChangesAsync();
-            }
-            return new SessionSaveResponseDto("Session removed from your agenda.", await AgendaCountAsync(sessionId));
+            if (item != null) { item.IsDeleted = true; await _db.SaveChangesAsync(); }
+            var count = await AgendaCountAsync(sessionId);
+            if (item != null) await SessionRealtime.PushCountsAsync(_db, _realtime, sessionId, count, null);
+            return new SessionSaveResponseDto("Session removed from your agenda.", count);
         }
 
         public async Task<MyActivityCountsDto> GetMyActivityCountsAsync(Guid userId, CancellationToken ct = default)

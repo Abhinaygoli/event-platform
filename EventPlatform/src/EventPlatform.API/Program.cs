@@ -1,3 +1,5 @@
+using EventPlatform.API.BackgroundJobs;
+using EventPlatform.API.Hubs;
 using EventPlatform.API.Middleware;
 using EventPlatform.Application.Interfaces;
 using EventPlatform.Infrastructure.Data;
@@ -45,6 +47,17 @@ builder.Services.AddAuthentication(options =>
                                        Encoding.UTF8.GetBytes(secretKey)),
         ClockSkew = TimeSpan.Zero // no grace period on expiry
     };
+    options.Events = new JwtBearerEvents
+    {
+        // Browsers can't send an Authorization header on a WebSocket, so SignalR sends the token in the query string
+        OnMessageReceived = ctx =>
+        {
+            var token = ctx.Request.Query["access_token"];
+            if (!string.IsNullOrEmpty(token) && ctx.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                ctx.Token = token;
+            return Task.CompletedTask;
+        }
+    };
 });
 
 builder.Services.AddAuthorization();
@@ -56,7 +69,9 @@ builder.Services.AddScoped<ISessionService, SessionService>();
 builder.Services.AddScoped<ISpeakerService, SpeakerService>();
 builder.Services.AddScoped<IAgendaService, AgendaService>();
 builder.Services.AddScoped<IFavoriteService, FavoriteService>();
-// builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddSingleton<IRealtimePublisher, SignalRRealtimePublisher>();
+builder.Services.AddHostedService<SessionLifecycleService>();
 // builder.Services.AddHttpClient<IAIRecommendationService, OpenAIService>();
 
 //5. Controllers
@@ -120,6 +135,8 @@ builder.Services.AddCors(options =>
 //8. SignalR
 builder.Services.AddSignalR();
 
+builder.Services.AddHttpContextAccessor();
+
 var app = builder.Build();
 app.UseHttpsRedirection();
 //Auto-run EF Migrations on startup
@@ -164,7 +181,7 @@ app.UseCors("AllowAll");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-//app.MapHub<NotificationHub>("/hubs/notifications");
+app.MapHub<NotificationHub>("/hubs/notifications");
 //Health Check endpoint
 // Keeps Render alive via UptimeRobot ping
 app.MapGet("/health", () => Results.Ok(new

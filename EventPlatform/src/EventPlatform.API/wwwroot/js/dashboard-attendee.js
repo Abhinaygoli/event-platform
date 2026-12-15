@@ -139,6 +139,21 @@
     document.addEventListener('DOMContentLoaded', async function () {
         if (!(await Router.guard({ roles: ['Attendee'] }))) return;
         initPageRole();
+        NotificationBell.init();
+        // A session/event the attendee follows was changed by an admin: refresh the visible section
+        var liveTimer;
+        window.addEventListener('ep:notification', function (e) {
+            var type = e.detail && e.detail.type;
+            var relevant = ['SessionLive', 'SessionUpdated', 'SessionCancelled', 'EventUpdated', 'EventCancelled'];
+            if (relevant.indexOf(type) === -1) return;
+
+            clearTimeout(liveTimer);                       // several notifications at once -> one refresh
+            liveTimer = setTimeout(function () {
+                var section = attendee.section();
+                if (section === 'agenda' && agendaState.loaded) refreshAgenda();
+                else if (section === 'favorites') fetchFavorites();
+            }, 600);
+        });
         const name = Auth.getName();
         document.getElementById('att-name').textContent = name;
         document.getElementById('att-avatar').textContent = (name && name.charAt(0).toUpperCase()) || 'A';
