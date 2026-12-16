@@ -32,14 +32,6 @@ async function loadSessionsForEvent(eventId, page = 1, status, pageSize = 5, opt
         if (typeof syncEventSessionsUrl === 'function') syncEventSessionsUrl(status, page, pageSize);
 
         renderSessions(data.items, data.totalCount, data.attendeeCount, container, data.isRegistered);
-        // currentSessions = data.items;
-        // renderSessions(currentSessions,container,"live");
-        //renderPagination(data, 'sessions-pagination', (p) => loadSessionsForEvent(eventId, p, status, pageSize), {
-        //    showPageSizeSelector: true,
-        //    showItemCount: true,
-        //    pageSizes: [5, 10, 15, 20],
-        //    onPageSizeChange: (newSize) => loadSessionsForEvent(eventId, 1, status, newSize)
-        //});
         const urlDriven = typeof goToEventSessionsPage === 'function';
         renderPagination(data, 'sessions-pagination',
             (p) => urlDriven ? goToEventSessionsPage(p) : loadSessionsForEvent(eventId, p, status, pageSize), {
@@ -54,24 +46,6 @@ async function loadSessionsForEvent(eventId, page = 1, status, pageSize = 5, opt
 }
 
 function renderSessions(sessions, totalCount, attendeeCount, container, isRegistered = false) {
-    // const now = new Date();
-    // const filteredSessions = sessions.filter(s => {
-    //     const start = new Date(s.startTime);
-    //     const end = new Date(s.endTime);
-    //     switch (filter) {
-    //         case "cancelled":
-    //             return s.status === "Cancelled";
-    //         case "live":
-    //             return s.status === "Live";
-    //         case "upcoming":
-    //             return s.status === "Upcoming";
-    //         case "past":
-    //             return s.status === "Completed";
-    //         default:
-    //             return true;
-    //     }
-
-    //     });
     if (!sessions.length) {
         // Update stat chips only if they exist (on event-detail page)
         const sessionCountChip = document.getElementById("session-count-chip");
@@ -181,18 +155,6 @@ function attendeeSessionActions(s) {
     ].join('');
     return chips ? `<div class="session-actions">${chips}</div>` : '';
 }
-
-//document.querySelectorAll(".session-tab").forEach(tab => {
-//    tab.addEventListener("click", function () {
-//        document.querySelectorAll(".session-tab").forEach(t => t.classList.remove("active"));
-//        this.classList.add("active");
-//        document.getElementById("sessions-pagination").innerHTML = ''
-//        const eventId = getCurrentEventId();
-//        if (eventId) loadSessionsForEvent(eventId, 1, this.dataset.tab, currentSessionsPageSize);
-//        // renderSessions(currentSessions, document.getElementsByClassName('sessions-list')[0], this.dataset.tab);
-//    });
-//});
-
 
 // ── Admin: open edit session modal (pre-filled) ───────────────
 function openEditSession(session, eventStartDate, eventEndDate) {
@@ -322,18 +284,6 @@ async function handleEditSession(e) {
         return;
     }
 
-    // if (new Date(startTime) < new Date(Date.now())) {
-    //     showToast('Start time cannot be in the past.', 'error');
-    //     btn.classList.remove('btn-loading');
-    //     btn.disabled = false;
-    //     return;
-    // }
-
-    // Grab the pre-edit values stashed when the modal was opened.
-    // const modal = document.getElementById('edit-session-modal');
-    // const originalStartTime = modal.dataset.originalStart;
-    // const originalEndTime = modal.dataset.originalEnd;
-
     try {
 
         const dto = {
@@ -358,8 +308,6 @@ async function handleEditSession(e) {
 
         // Reload sessions for the current event
         const eventId = getCurrentEventId();
-        //let activeTab = getActiveTab('session-tabs', 'session-tab')
-        // applyAdminActiveEventTab('session-tab', activeTab);
         if (!eventId) return;
 
         // Did the sort/status-relevant fields actually change?
@@ -480,7 +428,6 @@ async function handleCreateSession(e) {
         }
 
         closeModal('session-modal');
-        // let activeTab = getActiveTab('session-tabs', 'session-tab')
         let activeTab = getActiveTabByDates(createdSession.startTime, createdSession.endTime)
         // Always locate — there's no "original state" to diff against for a brand-new session.
         let targetPage = null;
@@ -545,10 +492,6 @@ async function deleteSession(id) {
                     { onEmptyPageFallback: true }
                 );
             }
-
-            // await loadSessionsForEvent(currentSessionsEventId, currentSessionsPage,currentSessionsStatus,currentSessionsPageSize,
-            //     { onEmptyPageFallback: true }
-            // );
         } catch (err) { showToast(err.message, 'error'); }
     });
 }
@@ -1010,11 +953,9 @@ document.getElementById('edit-session-dates-modal')?.addEventListener('close', (
 document.addEventListener('DOMContentLoaded', () => {
     const eventId = getCurrentEventId();
     if (eventId && document.getElementById('sessions-list')) {
-        //loadSessionsForEvent(eventId, 1, "live");
         if (Auth.getRole().toLowerCase() === 'admin') {
             loadSpeakersDropdown();
         }
-        //loadSpeakersDropdown('edit-s-speaker'); // for edit modal too
     }
 });
 

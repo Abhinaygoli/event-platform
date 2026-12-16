@@ -47,11 +47,6 @@
         const stats = document.getElementById('admin-stats');
         if (stats) stats.classList.toggle('hidden', name === 'analytics');
         loadAdminStats();
-        // Landing on /admin/speakers: still fill the "Total Events / Total Sessions" cards (the old code loaded events on page load)
-        // if (name !== 'events' && !eventsPrimed) {
-        //     eventsPrimed = true;
-        //     loadAdminDashboard(1, 12, 'live', '');
-        // }
     }
 
     function setActiveTab(tab) {

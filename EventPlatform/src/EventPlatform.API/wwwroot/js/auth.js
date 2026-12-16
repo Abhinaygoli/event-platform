@@ -1,5 +1,4 @@
 ﻿// =============================================================
-// wwwroot/js/auth.js
 // Handles: JWT storage, login, register, logout, role redirect
 // Uses: fetch API (modern, no jQuery dependency needed)
 // =============================================================
@@ -9,7 +8,6 @@ const API_BASE = '';  // empty = same origin (your Render URL)
 // Set on every dashboard page's DOMContentLoaded after auth check
 let _pageRole = null;
 // ── Cross-tab state tracking ────────────────────────────────
-//let _authStateChanged = false;  // flag: auth changed while tab was hidden
 let _pageIdentity = null;        // who this tab was loaded as: { userId, role }
 let _authChangeHandled = false;  // the page is about to reload or redirect: don't repeat
 const AUTH_ENDPOINTS = ['/api/auth/login', '/api/auth/register', '/api/auth/refresh'];
@@ -239,13 +237,6 @@ async function apiFetch(endpoint, options = {}) {
     // ── End 401 interceptor ───────────────────────────────────
     if (!res.ok) throw await buildError(res);
     const data = await res.json().catch(() => ({}));
-    // if (!res.ok) {
-    //     const msg = data.message || data.title || `Error ${res.status}`;
-    //     const error = new Error(msg);
-    //     error.status = res.status;
-    //     error.body = data;
-    //     throw error;
-    // }
     return data;
 }
 
@@ -314,12 +305,6 @@ function togglePassword(btn) {
     btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
     btn.title = show ? 'Hide password' : 'Show password';
 }
-// function togglePassword(toggleEl) {
-//     const input = toggleEl.previousElementSibling;
-//     const isText = input.type === 'text';
-//     input.type = isText ? 'password' : 'text';
-//     toggleEl.textContent = isText ? '👁' : '🙈';
-// }
 
 // ── Register form handler ─────────────────────────────────────
 async function handleRegister(e) {

@@ -30,9 +30,6 @@
                     <div class="page-title">Upcoming Events</div>
                     <div class="page-sub">Browse upcoming events</div>
                 </div>
-                <!--<div id="admin-create-btn" class="hidden">
-                    <button class="btn btn-primary" onclick="openModal('event-modal')">+ Create an Upcoming Event</button>
-                </div>-->
             </div>
 
             <div id="events-grid" class="events-grid"></div>
@@ -156,28 +153,5 @@
     <script src="/js/common.js"></script>
     <script src="/js/announce.js"></script>
     <script src="/js/events-page.js"></script>
-    <script>
-                        // Show create button for Admin
-                        // document.addEventListener('DOMContentLoaded', () => {
-                        //     // if (Auth.getRole() === 'Admin') {
-                        //     //     document.getElementById('admin-create-btn').classList.remove('hidden');
-                        //     // }
-                        //     // Nav auth area
-                        //     const area = document.getElementById('nav-auth-area');
-                        //     if (Auth.isLoggedIn()) {
-                        //         area.innerHTML = `
-                        //                     <a href="${getDashboardLink()}" class="nav-link">Dashboard</a>
-                        //                     <button class="nav-cta" onclick="Auth.logout()">Logout</button>`;
-                        //     } else {
-                        //         area.innerHTML = `<a href="login.html" class="nav-cta">Sign In</a>`;
-                        //     }
-                        // });
-                        // function getDashboardLink() {
-                        //     const r = Auth.getRole();
-                        //     if (r === 'Admin') return 'dashboard-admin.html';
-                        //     if (r === 'Speaker') return 'dashboard-speaker.html';
-                        //     return 'dashboard-attendee.html';
-                        // }
-    </script>
 </body>
 </html>

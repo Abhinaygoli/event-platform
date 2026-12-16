@@ -46,17 +46,6 @@
     <script src="/js/common.js"></script>
     <script>
                 document.addEventListener('DOMContentLoaded', async () => {
-                    // Nav
-                    //const area = document.getElementById('nav-auth-area');
-                    //if (Auth.isLoggedIn()) {
-                    //    const link = Auth.getRole() === 'Admin' ? 'dashboard-admin.html'
-                    //        : Auth.getRole() === 'Speaker' ? 'dashboard-speaker.html'
-                    //            : 'dashboard-attendee.html';
-                    //    area.innerHTML = `<a href="${link}" class="nav-link">Dashboard</a>
-                    //    <button class="nav-cta" onclick="Auth.logout()">Logout</button>`;
-                    //} else {
-                    //    area.innerHTML = `<a href="login.html" class="nav-cta">Sign In</a>`;
-                    //}
                     Router.renderNavAuth();
                     NotificationBell.init();
                     // Load speakers

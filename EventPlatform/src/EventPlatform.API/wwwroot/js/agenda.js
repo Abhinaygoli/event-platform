@@ -1,65 +1,4 @@
-﻿// async function loadMyAgenda() {
-//     const container = document.getElementById('agenda-list');
-//     if (!container) return;
-
-//     container.innerHTML = `<div class="loading-spinner"></div>`;
-
-//     try {
-//         const items = await apiFetch('/api/agenda');
-//         if (!items.length) {
-//             container.innerHTML = `<div class="empty-state">
-//         <div class="empty-icon">📋</div>
-//         <h3>Your agenda is empty</h3>
-//         <p>Browse sessions and add them to your agenda.</p>
-//         <a href="events.html" class="btn btn-primary" style="margin-top:16px">Browse Events</a>
-//       </div>`;
-//             document.getElementById('stat-agenda').textContent = items.length;
-//             return;
-//         }
-//         document.getElementById('stat-agenda').textContent = items.length;
-//         // Group by date
-//         const grouped = items.reduce((acc, item) => {
-//             const date = new Date(item.startTime).toDateString();
-//             if (!acc[date]) acc[date] = [];
-//             acc[date].push(item);
-//             return acc;
-//         }, {});
-
-//         container.innerHTML = Object.entries(grouped).map(([date, sessions]) => `
-//       <div class="agenda-day">
-//         <div class="agenda-date-header">${date}</div>
-//         <div class="agenda-sessions">
-//           ${sessions.map(s => `
-//             <div class="agenda-item card" id="agenda-${s.id}">
-//               <div class="agenda-time">
-//                 ${formatDateTime(s.startTime)} – ${formatDateTime(s.endTime)}
-//               </div>
-//               <div class="agenda-body">
-//                 <div class="agenda-title">${s.sessionTitle}</div>
-//                 <div class="agenda-meta">
-//                   ${s.eventTitle}
-//                   ${s.room ? ` · ${s.room}` : ''}
-//                   ${s.speakerName ? ` · 🎤 ${s.speakerName}` : ''}
-//                 </div>
-//                 <span class="session-status status-${s.status.toLowerCase()}">${s.status}</span>
-//               </div>
-//               <button
-//                 class="btn btn-ghost btn-sm"
-//                 onclick="removeFromAgenda('${s.sessionId}', '${s.id}')">
-//                 Remove
-//               </button>
-//             </div>
-//           `).join('')}
-//         </div>
-//       </div>
-//     `).join('');
-//     } catch (err) {
-//         container.innerHTML = `<div class="error-state">${err.message}</div>`;
-//     }
-// }
-
-
-const agendaState = {
+﻿const agendaState = {
     events: [], eventId: '',
     days: [],            // [{ date, count, lastEndTime }]  (summary, all days)
     activeDay: null,
@@ -201,11 +140,6 @@ async function selectDay(day, { manual = false, refreshDays = manual } = {}) {
     renderResults();
 
     try {
-        // on a user click, also refresh the day summary so tab counts stay correct
-        // const [data, days] = await Promise.all([
-        //     fetchDay(day, eventId),
-        //     refreshDays ? fetchDays(eventId) : Promise.resolve(null)
-        // ]);
         const daysFetched = refreshDays ? fetchDays(eventId).catch(() => null) : Promise.resolve(null);
         const [data, days] = await Promise.all([fetchDay(day, eventId), daysFetched]);
         st.cache.set(key, data);
@@ -430,16 +364,6 @@ async function removeFromAgenda(sessionId, itemId) {
                 dayContainer.remove();
             }
             await refreshAgenda();
-            //// Check if the entire agenda is now empty
-            // const agendaList = document.getElementById('agenda-list');
-            // if (agendaList && agendaList.querySelectorAll('.agenda-item').length === 0) {
-            //     agendaList.innerHTML = `<div class="empty-state">
-            //         <div class="empty-icon">📋</div>
-            //         <h3>Your agenda is empty</h3>
-            //         <p>Browse sessions and add them to your agenda.</p>
-            //         <a href="events.html" class="btn btn-primary" style="margin-top:16px">Browse Events</a>
-            //     </div>`;
-            // }
         }
         showToast('Removed from agenda.');
     } catch (err) { showToast(err.message, 'error'); }
@@ -451,7 +375,6 @@ window.favUrl = { event: id => window.goToFavoriteEvent ? goToFavoriteEvent(id) 
 
 async function applyFavoritesRoute({ eventId = '' } = {}) {
     return loadMyFavorites({ eventId });
-    // if (eventId !== favState.eventId) return setFavoriteEvent(eventId);
 }
 
 async function loadMyFavorites({ eventId = '' } = {}) {
@@ -506,9 +429,6 @@ function renderFavFilter(shown) {
     const el = document.getElementById('fav-filter');
     if (!el) return;
     const st = favState;
-
-    // Only worth showing when favorites span 2+ events
-    // if (st.events.length < 2) { el.innerHTML = ''; st.filterKey = ''; return; }
 
     const key = JSON.stringify([st.events, st.eventId, shown]);
     if (key === st.filterKey) return;         // nothing changed, keep the select as is
@@ -568,74 +488,3 @@ async function removeFavorite(sessionId, itemId) {
         await fetchFavorites();   // keeps the current filter; refreshes counts and the stat card
     } catch (err) { showToast(err.message, 'error'); }
 }
-
-
-// window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); })
-
-// async function loadMyFavorites() {
-//     const container = document.getElementById('favorites-list');
-//     if (!container) return;
-
-//     container.innerHTML = `<div class="loading-spinner"></div>`;
-
-//     try {
-//         const items = await apiFetch('/api/favorites');
-//         if (!items.length) {
-//             container.innerHTML = `<div class="empty-state">
-//         <div class="empty-icon">❤️</div>
-//         <h3>No favorites yet</h3>
-//         <p>Tap the heart on any session to save it here.</p>
-//       </div>`;
-//             document.getElementById('stat-favorites').textContent = items.length;
-//             return;
-//         }
-//         document.getElementById('stat-favorites').textContent = items.length;
-//         container.innerHTML = items.map(f => `
-//       <div class="favorite-card card" id="fav-${f.id}">
-//         <div class="fav-body">
-//           <div class="fav-title">${f.sessionTitle}</div>
-//           <div class="fav-meta">
-//             ${f.eventTitle}
-//             ${f.speakerName ? ` · 🎤 ${f.speakerName}` : ''}
-//             · ${formatDate(f.startTime)}
-//           </div>
-//           ${f.tags ? `<div class="session-tags">${f.tags.split(',').map(t => `<span class="tag-chip">${t.trim()}</span>`).join('')}</div>` : ''}
-//         </div>
-//         <button
-//           class="btn btn-ghost btn-sm"
-//           onclick="removeFavorite('${f.sessionId}', '${f.id}')">
-//           ❤️ Remove
-//         </button>
-//       </div>
-//     `).join('');
-//     } catch (err) {
-//         container.innerHTML = `<div class="error-state">${err.message}</div>`;
-//     }
-// }
-
-// async function removeFavorite(sessionId, itemId) {
-//     try {
-//         await apiFetch(`/api/favorites/${sessionId}`, { method: 'DELETE' });
-//         const itemElement = document.getElementById(`fav-${itemId}`);
-//         if (itemElement) {
-//             itemElement.remove();
-
-//             // Check if the entire favorites list is now empty
-//             const favoritesList = document.getElementById('favorites-list');
-//             if (favoritesList && favoritesList.querySelectorAll('.favorite-card').length === 0) {
-//                 favoritesList.innerHTML = `<div class="empty-state">
-//                     <div class="empty-icon">❤️</div>
-//                     <h3>No favorites yet</h3>
-//                     <p>Tap the heart on any session to save it here.</p>
-//                 </div>`;
-//             }
-//         }
-//         showToast('Removed from favorites.');
-//     } catch (err) { showToast(err.message, 'error'); }
-// }
-
-// Trigger loading of agenda and favorites when the DOM is ready for dashboard-attendee page.
-//document.addEventListener('DOMContentLoaded', () => {
-//    if (document.getElementById('agenda-list')) loadMyAgenda();
-//    if (document.getElementById('favorites-list')) loadMyFavorites();
-//});

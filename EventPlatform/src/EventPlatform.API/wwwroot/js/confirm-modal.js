@@ -1,5 +1,4 @@
 // =============================================================
-// wwwroot/js/confirm-modal.js
 // Professional confirmation dialog modal
 // Replaces native JavaScript confirm() with styled modal
 // =============================================================

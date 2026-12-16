@@ -1,6 +1,6 @@
 /**
  * ═══════════════════════════════════════════════════════════════════════════
- * PROFESSIONAL DROPDOWN STYLES
+ * DROPDOWN STYLES
  * ═══════════════════════════════════════════════════════════════════════════
  */
 
@@ -109,17 +109,11 @@
     padding: 12px 12px;
     border: none;
     border-bottom: 1px solid var(--border);
-/*    background: var(--bg-card);
-    color: var(--text-primary);*/
     font-family: var(--font-body);
     font-size: 14px;
     outline: none;
     transition: background 0.2s ease;
 }
-
-/*.dropdown-search:focus {
-    background: rgba(110, 231, 247, 0.04);
-}*/
 
 .dropdown-search::placeholder {
     color: var(--text-muted);
@@ -186,7 +180,7 @@
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════
- * PROFESSIONAL PAGINATION STYLES
+ * PAGINATION STYLES
  * ═══════════════════════════════════════════════════════════════════════════
  */
 

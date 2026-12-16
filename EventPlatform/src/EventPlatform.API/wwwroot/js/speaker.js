@@ -37,21 +37,21 @@ async function handleSaveProfile(e) {
         btn.classList.remove('btn-loading'); btn.disabled = false;
         return;
     }
-    // else if (!company) {
-    //     showToast('Company is required', 'error');
-    //     btn.classList.remove('btn-loading'); btn.disabled = false;
-    //     return;
-    // }
+    else if (!company) {
+        showToast('Company is required', 'error');
+        btn.classList.remove('btn-loading'); btn.disabled = false;
+        return;
+    }
     else if (!designation) {
         showToast('Designation is required', 'error');
         btn.classList.remove('btn-loading'); btn.disabled = false;
         return;
     }
-    // else if (!bio || !company || !designation) {
-    //     showToast('Please fill in all required fields', 'error');
-    //     btn.classList.remove('btn-loading'); btn.disabled = false;
-    //     return;
-    // }
+    else if (!bio || !company || !designation) {
+        showToast('Please fill in all required fields', 'error');
+        btn.classList.remove('btn-loading'); btn.disabled = false;
+        return;
+    }
 
     const dto = {
         bio: document.getElementById('sp-bio').value.trim(),
@@ -85,15 +85,6 @@ async function loadMySessions(status, page, pageSize) {
     const container = document.getElementById('speaker-sessions-list');
     container.innerHTML = `<div class="loading-spinner"></div>`;
     try {
-        // Get all events then filter sessions by speaker
-        // const events = await apiFetch('/api/events?page=1&pageSize=50');
-        // let allSessions = [];
-        // for (const ev of events.items) {
-        //   const data = await apiFetch(`/api/sessions?eventId=${ev.id}&pageSize=50`);
-        //   const mine = data.items.filter(s => s.speakerId === speakerProfile?.id);
-        //   allSessions = [...allSessions, ...mine];
-        // }
-
         currentMySessionsPage = page;
         currentMySessionsStatus = status;
         currentMySessionsPageSize = pageSize;
@@ -107,7 +98,6 @@ async function loadMySessions(status, page, pageSize) {
             return;
         }
         renderSessions(data.items, data.totalCount, data.attendeeCount, container, data.isRegistered);
-        // renderPagination(data, 'sessions-pagination', (p) => loadMySessions(status, p, pageSize));
         const urlDriven = typeof goToSessionsPage === 'function';
         renderPagination(data, 'speaker-sessions-pagination',
             (p) => urlDriven ? goToSessionsPage(p) : loadMySessions(status, p, pageSize), {

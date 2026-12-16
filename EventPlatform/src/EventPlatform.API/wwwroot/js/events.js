@@ -30,11 +30,6 @@ async function loadEvents(page = 1, pageSize = 12, status, searchKey, opts = {})
             return loadEvents(page - 1, pageSize, status, searchKey, opts);
         }
 
-        // let events = data.items;
-        // if (state) {
-        //     events = events.filter(ev => getEventCategory(ev) === state);
-        // }
-        // data.items = events;
         renderEvents(data.items, grid);
         const urlDriven = typeof goToEventsPage === 'function';
         renderPagination(data, 'events-pagination', (p) => urlDriven ? goToEventsPage(p) : loadEvents(p, pageSize, status, searchKey, opts), {
@@ -145,75 +140,6 @@ function renderEvents(events, container) {
     </div>
      `).join('');
   }
-
-  // ── Event tab click handlers ──────────────────────────────────
-  // document.querySelectorAll(".admin-event-tab").forEach(tab => {
-  //     tab.addEventListener("click", function () {
-  //         document.querySelectorAll(".admin-event-tab").forEach(t => t.classList.remove("active"));
-  //         this.classList.add("active");
-  //         document.getElementById("admin-events-pagination").innerHTML = '';
-  //         // let searchKey = document.getElementById('admin-event-search-input')?.value || '';
-  //         loadAdminDashboard(1, currentEventsPageSize, this.dataset.tab, currentEventsSearchKey);
-  //     });
-  // });
-
-  // ── Search and clear functionality for events ──────────────────
-// document.addEventListener('DOMContentLoaded', () => {
-//     if (Auth.getRole() !== 'Admin') return; // Only apply for Admin role) }
-//     let searchKeyHit;
-//     const adminSearchInput = document.getElementById('admin-event-search-input');
-//     const adminSearchBtn = document.getElementById('admin-event-search-btn');
-//     const adminClearBtn = document.getElementById('admin-event-clear-btn');
-
-//     // Clear search function
-//     window.clearEventSearch = function () {
-//         if (adminSearchInput) {
-//             adminSearchInput.value = '';
-//             adminClearBtn?.classList.add('hidden');
-//             if (searchKeyHit) {
-//                 loadAdminDashboard(page = 1, currentEventsPageSize, getActiveAdminEventTab(), searchKey = '');
-//                 document.getElementById("admin-events-pagination").innerHTML = '';
-//                 searchKeyHit = false;
-//             }
-//             adminSearchInput.focus();
-//         }
-//     };
-
-//     // Update clear button visibility on input
-//     if (adminSearchInput) {
-//         adminSearchInput.addEventListener('input', (e) => {
-//             if (e.target.value.trim().length > 0) {
-//                 adminClearBtn?.classList.remove('hidden');
-//             } else {
-//                 adminClearBtn?.classList.add('hidden');
-//             }
-//         });
-//     }
-
-//     // Search button click handler
-//     if (adminSearchBtn) {
-//         adminSearchBtn.addEventListener('click', () => {
-//             const searchKey = adminSearchInput?.value || '';
-//             loadAdminDashboard(1, currentEventsPageSize, getActiveAdminEventTab(), searchKey);
-//             document.getElementById("admin-events-pagination").innerHTML = '';
-//             searchKeyHit = true;
-//         });
-//     }
-
-//     // Enter key handler for search input
-//     if (adminSearchInput) {
-//         adminSearchInput.addEventListener('keydown', (e) => {
-//             if (e.key === 'Enter') {
-//                 e.preventDefault();
-//                 const searchKey = adminSearchInput.value || '';
-//                 loadAdminDashboard(1, currentEventsPageSize, getActiveAdminEventTab(), searchKey);
-//                 document.getElementById("admin-events-pagination").innerHTML = '';
-//                 searchKeyHit = true;
-//             }
-//         });
-//     }
-// });
-
 function getActiveAdminEventTab() {
     const t = document.querySelector('.admin-event-tab.active');
     return t ? t.dataset.tab : 'live';
@@ -253,10 +179,6 @@ function openEditEvent(event) {
     document.getElementById('edit-ev-location').disabled = locked;
     document.getElementById('edit-ev-start').disabled = locked;
     document.getElementById('edit-ev-end').disabled = locked;
-    //if (isUpcoming) {
-    //    document.getElementById('edit-ev-start').disabled = isUpcoming;
-    //    document.getElementById('edit-ev-end').min = toLocalDatetimeInput(event.endDate);
-    //}
 
     if (locked) {
         showToast(`This event is ${event.status}. Some fields are locked to protect event history.`);
@@ -264,306 +186,6 @@ function openEditEvent(event) {
 
     openModal('edit-event-modal');
 }
-
-// ── Admin: submit edit event form ─────────────────────────────
-// async function handleEditEvent(e) {
-//     e.preventDefault();
-//     const btn = document.getElementById('edit-event-btn');
-//     btn.classList.add('btn-loading');
-//     btn.disabled = true;
-
-//     const id = document.getElementById('edit-ev-id').value;
-//     let title = document.getElementById('edit-ev-title').value.trim();
-//     let startDate = document.getElementById('edit-ev-start').value;
-//     let endDate = document.getElementById('edit-ev-end').value;
-//     let location = document.getElementById('edit-ev-location').value.trim();
-
-//     let isValid = validateEventForm(title, startDate, endDate, location);
-//     if (!isValid) {
-//         btn.classList.remove('btn-loading');
-//         btn.disabled = false;
-//         return;
-//     }
-
-//     // Grab the pre-edit values stashed when the modal was opened
-//     const modal = document.getElementById('edit-event-modal');
-//     const originalStartDate = modal.dataset.originalStart;
-//     const originalEndDate = modal.dataset.originalEnd;
-//     const isPublicEventsPage = document.body.dataset.page === 'public-events';
-//     let currentActiveTab = getActiveAdminEventTab();
-
-//     const newStartUtc = convertLocalToUTC(startDate);
-//     const newEndUtc = convertLocalToUTC(endDate);
-
-//     //if (new Date(newEndUtc) <= new Date(originalEndDate)) {
-//     //    showToast('End date cannot be earlier than the original end date.', 'error');
-//     //    btn.classList.remove('btn-loading');
-//     //    btn.disabled = false;
-//     //    return;
-//     //}
-
-//     // ---- Hard guard: reject a start time that's already passed ----
-//     // if (isPublicEventsPage && new Date(newStartUtc) <= new Date()) {
-//     //     showToast('Start date cannot be in the past.', 'error');
-//     //     btn.classList.remove('btn-loading');
-//     //     btn.disabled = false;
-//     //     return;
-//     // }
-//     const originalStart = new Date(originalStartDate);
-//     const originalEnd = new Date(originalEndDate);
-//     const newStart = new Date(newStartUtc);
-//     const newEnd = new Date(newEndUtc);
-//     const now = new Date();
-//     const datesChanged = newStart.getTime() !== originalStart.getTime() || newEnd.getTime() !== originalEnd.getTime();
-
-//     const isAdminLockedTab = !isPublicEventsPage && (currentActiveTab === 'live' || currentActiveTab === 'past');
-//     const isAdminUpcomingTab = !isPublicEventsPage && currentActiveTab === 'upcoming';
-//     if (isAdminLockedTab && datesChanged) {
-//         showToast(`Cannot change event dates once the event is ${currentActiveTab}.`, 'error');
-//         btn.classList.remove('btn-loading');
-//         btn.disabled = false;
-//         return;
-//     }
-
-//     if ((isAdminUpcomingTab || isPublicEventsPage) && newStart <= now) {
-//         showToast('Start date cannot be in the past.', 'error');
-//         btn.classList.remove('btn-loading');
-//         btn.disabled = false;
-//         return;
-//     }
-
-//     // ---- Soft guard: confirm if this edit is likely to flip the event out of Upcoming ----
-//     // (event was already close to starting, or this save pushes start time within the buffer)
-//     if (isPublicEventsPage) {
-//         const bufferMs = 5 * 60 * 1000; // 5 min
-//         const closeToStarting = new Date(newStartUtc).getTime() - Date.now() < bufferMs;
-
-//         if (closeToStarting) {
-//             // Session-starting-soon guard
-//             const confirmed = await confirmModalAsync({
-//                 title: 'Event starting soon',
-//                 message: 'This event is close to starting. Saving now may mean it disappears from this Upcoming list before you return to it.',
-//                 type: 'warning', // adjust if your modal only supports 'danger', check what types exist
-//                 confirmText: 'Save anyway',
-//                 cancelText: 'Cancel'
-//             });
-//             if (!confirmed) {
-//                 btn.classList.remove('btn-loading');
-//                 btn.disabled = false;
-//                 return;
-//             }
-//         }
-//     }
-
-//     try {
-//         const dto = {
-//             title: title,
-//             description: document.getElementById('edit-ev-description').value.trim(),
-//             startDate: newStartUtc,
-//             endDate: newEndUtc,
-//             location: location,
-//             bannerUrl: document.getElementById('edit-ev-banner').value.trim() || null
-//         };
-//         dto.forceResolveSessionConflicts = false;
-//         let updatedEvent = await apiFetch(`/api/events/${id}`, {
-//             method: 'PUT',
-//             body: JSON.stringify(dto)
-//         });
-
-//         showToast('Event updated!');
-//         closeModal('edit-event-modal');
-//         const eventId = new URLSearchParams(window.location.search).get('id');
-//         if (eventId) {
-//             renderEventDetail(updatedEvent);
-//         } else {
-//             // Did the date/tab-relevant fields actually change?
-//             const datesChanged =
-//                 new Date(newStartUtc).getTime() !== new Date(originalStartDate).getTime() ||
-//                 new Date(newEndUtc).getTime() !== new Date(originalEndDate).getTime();
-
-//             if (isPublicEventsPage) {
-//                 const stillUpcoming = new Date(updatedEvent.startDate) > new Date();
-//                 let searchKey = document.getElementById('public-event-search-input')?.value || '';
-
-//                 if (!datesChanged || stillUpcoming) {
-//                     loadEvents(currentEventsPage, currentEventsPageSize, 'upcoming', searchKey);
-//                     return;
-//                 }
-
-//                 //Fallback safety net — shouldn't normally trigger given the guards above,
-//                 //but covers concurrent edits from elsewhere (e.g. admin dashboard in another tab).
-//                 // removeEventCardFromDOM(updatedEvent.id);
-//                 const eventCard = document.querySelector(`[data-event-id="${updatedEvent.id}"]`);
-//                 if (eventCard) {
-//                     eventCard.remove();
-//                 }
-//                 showToast(`This event is now Live/has started and no longer appears here.`, 'info', {
-//                     actionLabel: 'View event',
-//                     onAction: () => window.location.href = `/events/${updatedEvent.id}`
-//                 });
-//                 return;
-//             }
-
-//             let activeTab = getActiveTabByDates(updatedEvent.startDate, updatedEvent.endDate);
-
-//             if (!datesChanged) {
-//                 // Tab hasn't changed — just refresh current view
-//                 let searchKey = document.getElementById('admin-event-search-input')?.value || '';
-//                 loadAdminDashboard(currentEventsPage, currentEventsPageSize, currentEventsStatus, searchKey, {
-//                     onEmptyPageFallback: true
-//                 });
-//                 return;
-//             }
-//             let searchKey = document.getElementById('admin-event-search-input')?.value || '';
-//             // Dates changed — it *might* have moved tab and/or page. Locate it.
-//             let targetPage = null;
-//             try {
-//                 const loc = await apiFetch(`/api/events/locate?eventId=${updatedEvent.id}&status=${activeTab}&pageSize=${currentEventsPageSize}&searchKey=${searchKey}`);
-//                 targetPage = loc.page;
-//             } catch (_) {
-//                 // non-fatal — toast will just be less specific
-//             }
-
-//             const sameTab = activeTab === currentEventsStatus;
-//             const samePage = targetPage === currentEventsPage;
-
-//             loadEvents(currentEventsPage, currentEventsPageSize, currentEventsStatus, searchKey, {
-//                 onEmptyPageFallback: true
-//             });
-
-//             if (sameTab && samePage) {
-//                 // It landed right where the admin is already looking — refresh above covers it.
-//                 return;
-//             }
-
-//             // Tab might have changed — reload with proper tab
-//             const label = sameTab
-//                 ? (targetPage ? `Event moved to page ${targetPage} in "${activeTab}"` : `Event moved to a different page in "${activeTab}"`)
-//                 : (targetPage ? `Event moved to "${activeTab}" (page ${targetPage})` : `Event moved to "${activeTab}"`);
-
-//             showToast(label, 'info', {
-//                 actionLabel: 'View it',
-//                 onAction: () => jumpToEvent(updatedEvent.id, activeTab, currentEventsPageSize, targetPage)
-//             });
-//         }
-
-//     } catch (err) {
-//         if (err.status === 409 && err.body?.conflictingSessions?.length) {
-//             const sessionList = err.body.conflictingSessions
-//                 .map(s => `• ${s.Title} (${formatDateTime(s.StartTime)} – ${formatDateTime(s.EndTime)})`)
-//                 .join('\n');
-
-//             // Session-date-conflict guard
-//             const proceed = await confirmModalAsync({
-//                 title: 'Sessions fall outside the new event dates',
-//                 message: `These sessions no longer fit within the new dates and will be cancelled if you continue:\n\n\n${sessionList}`,
-//                 type: 'danger',
-//                 confirmText: 'Cancel those sessions and save',
-//                 cancelText: 'Go back and adjust dates'
-//             });
-
-//             if (proceed) {
-//                 try {
-//                     const dto = {
-//                         title: title,
-//                         description: document.getElementById('edit-ev-description').value.trim(),
-//                         startDate: newStartUtc,
-//                         endDate: newEndUtc,
-//                         location: location,
-//                         bannerUrl: document.getElementById('edit-ev-banner').value.trim() || null
-//                     };
-//                     dto.forceResolveSessionConflicts = true;
-//                     // retry the same PUT with the flag set
-//                     let updatedEvent = await apiFetch(`/api/events/${id}`, {
-//                         method: 'PUT',
-//                         body: JSON.stringify(dto)
-//                     });
-
-//                     showToast('Event updated!');
-//                     closeModal('edit-event-modal');
-//                     const eventId = new URLSearchParams(window.location.search).get('id');
-//                     if (eventId) {
-//                         renderEventDetail(updatedEvent);
-//                     } else {
-//                         // Did the date/tab-relevant fields actually change?
-//                         const datesChanged =
-//                             new Date(newStartUtc).getTime() !== new Date(originalStartDate).getTime() ||
-//                             new Date(newEndUtc).getTime() !== new Date(originalEndDate).getTime();
-
-//                         if (isPublicEventsPage) {
-//                             const stillUpcoming = new Date(updatedEvent.startDate) > new Date();
-//                             let searchKey = document.getElementById('public-event-search-input')?.value || '';
-
-//                             if (!datesChanged || stillUpcoming) {
-//                                 loadPublicEvents(currentEventsPage, currentEventsPageSize, searchKey);
-//                                 return;
-//                             }
-
-//                             // Fallback safety net — shouldn't normally trigger given the guards above,
-//                             // but covers concurrent edits from elsewhere (e.g. admin dashboard in another tab).
-//                             removeEventCardFromDOM(updatedEvent.id);
-//                             showToast(`This event is now Live/has started and no longer appears here.`, 'info', {
-//                                 actionLabel: 'View event',
-//                                 onAction: () => window.location.href = `/events/${updatedEvent.id}`
-//                             });
-//                             return;
-//                         }
-
-//                         let activeTab = getActiveTabByDates(updatedEvent.startDate, updatedEvent.endDate);
-
-//                         if (!datesChanged) {
-//                             // Tab hasn't changed — just refresh current view
-//                             let searchKey = document.getElementById('admin-event-search-input')?.value || '';
-//                             loadAdminDashboard(currentEventsPage, currentEventsPageSize, currentEventsStatus, searchKey, {
-//                                 onEmptyPageFallback: true
-//                             });
-//                             return;
-//                         }
-//                         let searchKey = document.getElementById('admin-event-search-input')?.value || '';
-//                         // Dates changed — it *might* have moved tab and/or page. Locate it.
-//                         let targetPage = null;
-//                         try {
-//                             const loc = await apiFetch(`/api/events/locate?eventId=${updatedEvent.id}&status=${activeTab}&pageSize=${currentEventsPageSize}&searchKey=${searchKey}`);
-//                             targetPage = loc.page;
-//                         } catch (_) {
-//                             // non-fatal — toast will just be less specific
-//                         }
-
-//                         const sameTab = activeTab === currentEventsStatus;
-//                         const samePage = targetPage === currentEventsPage;
-
-//                         loadEvents(currentEventsPage, currentEventsPageSize, currentEventsStatus, searchKey, {
-//                             onEmptyPageFallback: true
-//                         });
-
-//                         if (sameTab && samePage) {
-//                             // It landed right where the admin is already looking — refresh above covers it.
-//                             return;
-//                         }
-
-//                         // Tab might have changed — reload with proper tab
-//                         const label = sameTab
-//                             ? (targetPage ? `Event moved to page ${targetPage} in "${activeTab}"` : `Event moved to a different page in "${activeTab}"`)
-//                             : (targetPage ? `Event moved to "${activeTab}" (page ${targetPage})` : `Event moved to "${activeTab}"`);
-
-//                         showToast(label, 'info', {
-//                             actionLabel: 'View it',
-//                             onAction: () => jumpToEvent(updatedEvent.id, activeTab, currentEventsPageSize, targetPage)
-//                         });
-//                     }
-//                     return;
-//                 } catch (err) {
-//                     showToast(err.message, 'error');
-//                 }
-//             }
-//         } else {
-//             showToast(err.message, 'error');
-//         }
-//     } finally {
-//         btn.classList.remove('btn-loading');
-//         btn.disabled = false;
-//     }
-// }
 
 // ── Admin: create event form ──────────────────────────────────
 
@@ -858,7 +480,6 @@ async function handleCreateEvent(e) {
             adminEventspaginationContainer.innerHTML = ''
         }
         closeModal('event-modal');
-        // let searchKey = document.getElementById('admin-event-search-input')?.value || '';
         // Determine which tab the new event belongs to
         let activeTab = getActiveTabByDates(result.startDate, result.endDate);
         let targetPage = null;
@@ -1010,19 +631,6 @@ function setRegistrationUi(eventId, registered, count) {
     if (countEl && typeof count === 'number') countEl.textContent = `👥 ${count} registered`;
 }
 
-// ── Load event detail page ────────────────────────────────────
-// function loadEventDetail() {
-//     const id = getCurrentEventId();
-//     if (!id) { window.location.href = '/events'; return; }
-
-//     try {
-//         loadEventDetails(id)
-//         loadSessionsForEvent(id, page = 1, "live", pageSize = 5);
-//     } catch (err) {
-//         showToast(err.message, 'error');
-//     }
-// }
-
 async function loadEventDetails(id) {
     const ev = await apiFetch(`/api/events/${id}`);
     renderEventDetail(ev);
@@ -1073,30 +681,6 @@ function renderEventDetail(ev) {
     document.getElementById("create-session-event-endDate").value = toLocalDatetimeInput(ev.endDate);
 
 }
-
-// ── Pagination renderer ───────────────────────────────────────
-// function renderPagination(data, containerId, loadFn) {
-//     const container = document.getElementById(containerId);
-//     if (!container || data.totalPages <= 1) { if (container) container.innerHTML = ''; return; }
-
-//     container.innerHTML = `
-//     <div class="pagination">
-//       <button class="btn btn-ghost btn-sm" ${!data.hasPrev ? 'disabled' : ''}
-//         onclick="${loadFn.name}(${data.page - 1})">← Prev</button>
-//       <span class="page-info">Page ${data.page} of ${data.totalPages}</span>
-//       <button class="btn btn-ghost btn-sm" ${!data.hasNext ? 'disabled' : ''}
-//         onclick="${loadFn.name}(${data.page + 1})">Next →</button>
-//     </div>`;
-
-//     container.innerHTML = `
-//     <div class="pagination">
-//       <button class="btn btn-ghost btn-sm" ${!data.hasPrev ? 'disabled' : ''}
-//         onclick="(${loadFn.toString()})(${data.page - 1})">← Prev</button>
-//       <span class="page-info">Page ${data.page} of ${data.totalPages}</span>
-//       <button class="btn btn-ghost btn-sm" ${!data.hasNext ? 'disabled' : ''}
-//         onclick="(${loadFn.toString()})(${data.page + 1})">Next →</button>
-//     </div>`;
-// }
 
 function getEventCategory(event) {
     const today = new Date();
@@ -1364,59 +948,6 @@ async function loadAdminDashboard(page = 1, pageSize = 12, status, searchKey) {
     }
 }
 
-// // ── Attendee Dashboard: Load my registered events ────────────
-// async function loadMyEvents(page = 1, pageSize = 12, status, searchKey = '') {
-//     const grid = document.getElementById('my-events-grid');
-//     if (!grid) return;
-
-//     grid.innerHTML = `<div class="loading-spinner"></div>`;
-
-//     try {
-//         const data = await apiFetch(`/api/events?page=${page}&pageSize=${pageSize}&status=${status}&searchKey=${searchKey}`);
-
-//         // Handle empty page fallback
-//         if (data.items.length === 0 && page > 1) {
-//             return loadMyEvents(page - 1, pageSize, status, searchKey);
-//         }
-
-//         document.getElementById('stat-registrations').textContent = data.totalCount || 0;
-
-//         if (!data.items.length) {
-//             grid.innerHTML = `<div class="empty-state">
-//                 <div class="empty-icon">🎟️</div>
-//                 <h3>No ${status} events</h3>
-//                 ${status !== "past" ? `<a href="events.html" class="btn btn-primary" style="margin-top:16px">Browse Events</a>` : ""}
-//             </div>`;
-//         } else {
-//             grid.innerHTML = data.items.map(ev => `
-//                 <div class="event-card card card-glow" data-event-id="${ev.id}" onclick="window.location.href='/events/${ev.id}'" style="cursor:pointer">
-//                     ${ev.bannerUrl ? `<img src="${ev.bannerUrl}" class="event-banner"/>` : `<div class="event-banner-placeholder"></div>`}
-//                     <div class="event-card-body">
-//                         <div class="event-meta">
-//                             <span class="badge badge-accent">${formatDate(ev.startDate)}</span>
-//                             ${status === "past" ? `<span class="badge badge-secondary">Completed</span>` : `<span class="badge badge-success">Registered ✓</span>`}
-//                         </div>
-//                         <h3 class="event-title">${ev.title}</h3>
-//                         <div class="event-stats"><span>📋 ${ev.sessionCount} sessions</span></div>
-//                     </div>
-//                 </div>`).join('');
-//         }
-
-//         // Render pagination for my events
-//         if (document.getElementById('my-events-pagination')) {
-//             renderPagination(data, 'my-events-pagination', (p) => loadMyEvents(p, pageSize, status, searchKey), {
-//                 showPageSizeSelector: true,
-//                 showItemCount: true,
-//                 pageSizes: [6, 12, 24, 48],
-//                 onPageSizeChange: (newSize) => loadMyEvents(1, newSize, status, searchKey)
-//             });
-//         }
-//     } catch (err) {
-//         grid.innerHTML = `<div class="error-state">Failed to load events: ${err.message}</div>`;
-//     }
-// }
-
-
 // ── Attendee Dashboard: My registered events ─────────────────
 const myEventsState = { page: 1, pageSize: 12, status: 'live', searchKey: '', reqId: 0 };
 
@@ -1455,12 +986,6 @@ async function loadMyEvents(opts = {}) {
         grid.innerHTML = items.length ? items.map(myEventCard).join('') : myEventsEmptyState();
 
         if (document.getElementById('my-events-pagination')) {
-            // renderPagination(data, 'my-events-pagination', p => loadMyEvents({ page: p }), {
-            //     showPageSizeSelector: true,
-            //     showItemCount: true,
-            //     pageSizes: [6, 12, 24, 48],
-            //     onPageSizeChange: size => loadMyEvents({ page: 1, pageSize: size })
-            // });
             renderPagination(data, 'my-events-pagination', p => goToMyEventsPage(p), {
                 showPageSizeSelector: true,
                 showItemCount: true,
@@ -1523,11 +1048,3 @@ function myEventsEmptyState() {
             ${status !== 'past' ? `<a href="/events" class="btn btn-primary" style="margin-top:16px">Browse Events</a>` : ''}
         </div>`;
 }
-
-// Trigger initial load when the DOM is ready for Events and event-detail html pages
-// document.addEventListener('DOMContentLoaded', () => {
-//     //Events html
-//     if (document.getElementById('events-grid')) loadEvents(1, 12, "upcoming", "");
-//     //Event-Detail html
-//     // if (document.getElementById('event-detail')) loadEventDetail();
-// });
