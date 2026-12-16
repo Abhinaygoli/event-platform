@@ -61,7 +61,7 @@ builder.Services.AddAuthentication(options =>
 });
 
 builder.Services.AddAuthorization();
-
+builder.Services.AddMemoryCache();
 //4. Register Application Services
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IEventService, EventService>();
@@ -72,6 +72,7 @@ builder.Services.AddScoped<IFavoriteService, FavoriteService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddSingleton<IRealtimePublisher, SignalRRealtimePublisher>();
 builder.Services.AddHostedService<SessionLifecycleService>();
+builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
 // builder.Services.AddHttpClient<IAIRecommendationService, OpenAIService>();
 
 //5. Controllers

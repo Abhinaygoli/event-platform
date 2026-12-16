@@ -22,6 +22,7 @@ namespace EventPlatform.Infrastructure.Data
         public DbSet<AgendaItem> AgendaItems => Set<AgendaItem>();
         public DbSet<Favorite> Favorites => Set<Favorite>();
         public DbSet<Notification> Notifications => Set<Notification>();
+        public DbSet<SessionAnalyticsRow> SessionAnalytics => Set<SessionAnalyticsRow>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -140,6 +141,15 @@ namespace EventPlatform.Infrastructure.Data
                  .WithMany(u => u.Notifications)
                  .HasForeignKey(n => n.UserId)
                  .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            //SessionAnalytics (PostgreSQL view, read-only)
+            // Note: the global soft-delete filters do NOT apply to this entity.
+            // The view SQL itself filters IsDeleted on every table it reads.
+            modelBuilder.Entity<SessionAnalyticsRow>(e =>
+            {
+                e.HasNoKey();
+                e.ToView("vw_session_analytics");
             });
         }
     }

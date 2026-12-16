@@ -1,22 +1,24 @@
 ﻿/* Admin dashboard — URL-driven.
  *   /admin/events?tab=past&page=2&size=24&q=azure
  *   /admin/speakers
- *
+ *   /admin/analytics?event=<eventId>&range=30
  * Uses from events.js: loadAdminDashboard(page, pageSize, status, searchKey), loadEvents (overridden below)
  * events.js calls back into: goToAdminEventsPage, setAdminEventsPageSize, updateAdminEventsView, syncAdminEventsUrl
  */
 (function () {
     'use strict';
 
-    const SECTION_IDS = { events: 'section-events', speakers: 'section-speakers' };
-
+    const SECTION_IDS = { events: 'section-events', speakers: 'section-speakers', analytics: 'section-analytics' };
     const EVENTS_SCHEMA = {
         tab: { allowed: ['live', 'upcoming', 'past'], default: 'live' },
         page: { type: 'int', min: 1, default: 1 },
         size: { allowed: ['6', '12', '24', '48'], default: '12' },
         q: { type: 'string', max: 100, default: '' },
     };
-
+    const ANALYTICS_SCHEMA = {
+        event: { type: 'string', max: 36, default: '' },
+        range: { allowed: ['7', '30', '90'], default: '30' },
+    };
     const ADMIN_STAT_IDS = {
         eventsCount: 'stat-events',
         sessionsCount: 'stat-sessions',
@@ -42,6 +44,8 @@
         Object.keys(SECTION_IDS).forEach(function (key) {
             document.getElementById(SECTION_IDS[key]).classList.toggle('hidden', key !== name);
         });
+        const stats = document.getElementById('admin-stats');
+        if (stats) stats.classList.toggle('hidden', name === 'analytics');
         loadAdminStats();
         // Landing on /admin/speakers: still fill the "Total Events / Total Sessions" cards (the old code loaded events on page load)
         // if (name !== 'events' && !eventsPrimed) {
@@ -99,6 +103,10 @@
         onSection: showSection,
         sections: {
             speakers: { schema: {}, render: async function () { loadAdminSpeakers()/* loaded once on page load */ } },
+            analytics: {
+                schema: ANALYTICS_SCHEMA,
+                render: async function (state) { await AdminAnalytics.render(state); },
+            },
             events: {
                 schema: EVENTS_SCHEMA,
                 render: async function (state) {
@@ -165,7 +173,10 @@
         document.querySelectorAll('.admin-event-tab').forEach(function (tab) {
             tab.addEventListener('click', function () { admin.update({ tab: tab.dataset.tab, page: 1 }); });
         });
-
+        const analyticsEvent = document.getElementById('analytics-event');
+        const analyticsRange = document.getElementById('analytics-range');
+        if (analyticsEvent) analyticsEvent.addEventListener('change', function () { admin.update({ event: analyticsEvent.value }); });
+        if (analyticsRange) analyticsRange.addEventListener('change', function () { admin.update({ range: analyticsRange.value }); });
         // used by the clear icon and by the "Clear search" button in the empty state
         window.clearEventSearch = function () {
             if (input) { input.value = ''; input.focus(); }

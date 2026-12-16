@@ -236,6 +236,45 @@ namespace EventPlatform.Infrastructure.Migrations
                     b.ToTable("Sessions");
                 });
 
+            modelBuilder.Entity("EventPlatform.Domain.Entities.SessionAnalyticsRow", b =>
+                {
+                    b.Property<int>("AgendaCount")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EventTitle")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("FavoriteCount")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("FillRate")
+                        .HasColumnType("numeric");
+
+                    b.Property<int>("MaxCapacity")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Room")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SessionTitle")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("StartTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.ToTable((string)null);
+
+                    b.ToView("vw_session_analytics", (string)null);
+                });
+
             modelBuilder.Entity("EventPlatform.Domain.Entities.Speaker", b =>
                 {
                     b.Property<Guid>("Id")
