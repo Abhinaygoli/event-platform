@@ -23,6 +23,15 @@ namespace EventPlatform.API.Hubs
             SafeSend(NotificationHub.EventGroup(eventId), "SessionsChanged",
              new { eventId, sessionId, fromTab, toTab, sessionCount }, excludeOrigin: true);
 
+        public Task PushNotificationsChangedAsync(Guid userId, Guid? id, bool isRead, int unreadCount) =>
+            SafeSend(NotificationHub.UserGroup(userId), "NotificationsChanged", new { id, isRead, unreadCount }, excludeOrigin: true);
+
+        public Task PushMyListChangedAsync(Guid userId, string kind, Guid sessionId, bool added) =>
+            SafeSend(NotificationHub.UserGroup(userId), "MyListChanged", new { kind, sessionId, added }, excludeOrigin: true);
+
+        public Task PushSpeakerSessionsChangedAsync(Guid speakerUserId, string? fromTab, string? toTab) =>
+            SafeSend(NotificationHub.UserGroup(speakerUserId), "SpeakerSessionsChanged", new { fromTab, toTab });
+
         private async Task SafeSend(string group, string method, object payload, bool excludeOrigin = false)
         {
             try

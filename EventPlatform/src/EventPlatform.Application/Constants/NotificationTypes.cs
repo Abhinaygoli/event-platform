@@ -16,5 +16,7 @@ namespace EventPlatform.Application.Constants
         public const string EventCancelled = "EventCancelled";
         public const string SessionReminder = "SessionReminder";
         public const string Announcement = "Announcement";
+        public const string SpeakerAssigned = "SpeakerAssigned";
+        public const string SpeakerMilestone = "SpeakerMilestone";
     }
 }

@@ -120,7 +120,7 @@
     }
 
     function init(containerId = 'notif-bell') {
-        if (Auth.getRole() !== 'Attendee') return;
+        if (!['Attendee', 'Speaker'].includes(Auth.getRole())) { return; }
         root = document.getElementById(containerId);
         if (!root) return;
 
@@ -198,6 +198,13 @@
             render();
             showToast(esc(n.message), 'info');
             window.dispatchEvent(new CustomEvent('ep:notification', { detail: n }));
+        });
+        // read/unread done in another tab or device: apply it locally, no API call
+        Realtime.on('notificationsChanged', d => {
+            if (d.id) { const n = items.find(x => x.id === d.id); if (n) n.isRead = d.isRead; }
+            else items.forEach(n => n.isRead = d.isRead);
+            unread = d.unreadCount;
+            render();
         });
         Realtime.on('resync', () => load().catch(() => { }));   // catch up after being offline
 

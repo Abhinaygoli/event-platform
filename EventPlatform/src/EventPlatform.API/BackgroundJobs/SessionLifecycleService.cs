@@ -79,15 +79,18 @@ namespace EventPlatform.API.BackgroundJobs
                 await _realtime.PushSessionsChangedAsync(s.EventId, s.Id, "upcoming", "live");
             }
 
-            // 3) Just ended -> refresh open pages only (no notification needed)
+            // 3) Just ended -> refresh open pages (event page viewers + the speaker's My Sessions). No notification.
             var ended = await db.Sessions.AsNoTracking()
                 .Where(s => s.Status != SessionStatus.Cancelled && s.EndTime > from && s.EndTime <= now)
-                .Select(s => new { s.Id, s.EventId })
+                .Select(s => new { s.Id, s.EventId, SpeakerUserId = s.Speaker != null ? (Guid?)s.Speaker.UserId : null })
                 .ToListAsync(ct);
 
             foreach (var s in ended)
+
             {
                 await _realtime.PushSessionsChangedAsync(s.EventId, s.Id, "live", "past");
+                if (s.SpeakerUserId.HasValue)
+                    await _realtime.PushSpeakerSessionsChangedAsync(s.SpeakerUserId.Value, "live", "past");
             }
         }
     }

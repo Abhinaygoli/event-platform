@@ -76,6 +76,35 @@
         if (!(await Router.guard({ roles: ['Speaker'] }))) return;
 
         initPageRole();
+        NotificationBell.init();
+
+        // Which "My Sessions" tabs each notification can change
+        var SPEAKER_TABS_AFFECTED = {
+            SessionLive: ['upcoming', 'live'],
+            SessionCancelled: ['upcoming', 'live', 'cancelled'],
+            SessionUpdated: ['upcoming', 'cancelled'],
+            SpeakerAssigned: ['upcoming']
+        };
+
+        var liveTimer;
+        function refreshSpeakerSessions(affectedTabs) {
+            var activeBtn = document.querySelector('.speaker-session-tab.active');
+            var tab = activeBtn ? activeBtn.dataset.tab : null;
+            if (affectedTabs && tab && affectedTabs.indexOf(tab) === -1) return;   // not the tab on screen
+
+            clearTimeout(liveTimer);
+            liveTimer = setTimeout(function () {
+                if (speaker.section() === 'sessions') speaker.apply();
+            }, 600);
+        }
+
+        window.addEventListener('ep:notification', function (e) {
+            var affected = SPEAKER_TABS_AFFECTED[e.detail && e.detail.type];
+            if (affected) refreshSpeakerSessions(affected);
+        });
+        Realtime.on('speakerSessionsChanged', function (d) { refreshSpeakerSessions([d.fromTab, d.toTab]); });
+        Realtime.on('resync', function () { refreshSpeakerSessions(null); });      // catch up after a dropped connection
+
         const name = Auth.getName();
         document.getElementById('spk-name').textContent = name;
         document.getElementById('spk-avatar').textContent = (name && name.charAt(0).toUpperCase()) || 'S';

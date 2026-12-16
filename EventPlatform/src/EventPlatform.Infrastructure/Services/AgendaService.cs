@@ -19,10 +19,14 @@ namespace EventPlatform.Infrastructure.Services
         private readonly AppDbContext _db;
         private readonly IRealtimePublisher _realtime;
 
-        public AgendaService(AppDbContext db, IRealtimePublisher realtime)
+        private readonly INotificationService _notifications;
+        private static readonly int[] Milestones = { 10, 25, 50, 100 };
+
+        public AgendaService(AppDbContext db, IRealtimePublisher realtime, INotificationService notifications)
         {
             _db = db;
             _realtime = realtime;
+            _notifications = notifications;
         }
 
         public async Task<List<AgendaItemResponseDto>> GetMyAgendaAsync(Guid userId, DateTime fromUtc, DateTime toUtc, Guid? eventId)
@@ -127,7 +131,9 @@ namespace EventPlatform.Infrastructure.Services
 
             await _db.SaveChangesAsync();
             var count = await AgendaCountAsync(sessionId);
-            await SessionRealtime.PushCountsAsync(_db, _realtime, sessionId, count, null);
+            if (Milestones.Contains(count))
+                await _notifications.NotifySpeakerAgendaMilestoneAsync(sessionId, count);
+            await SessionRealtime.PushCountsAsync(_db, _realtime, sessionId, count, null, userId, true);
             return new SessionSaveResponseDto("Session added to your agenda.", count);
         }
 
@@ -138,7 +144,7 @@ namespace EventPlatform.Infrastructure.Services
 
             if (item != null) { item.IsDeleted = true; await _db.SaveChangesAsync(); }
             var count = await AgendaCountAsync(sessionId);
-            if (item != null) await SessionRealtime.PushCountsAsync(_db, _realtime, sessionId, count, null);
+            if (item != null) await SessionRealtime.PushCountsAsync(_db, _realtime, sessionId, count, null, userId, false);
             return new SessionSaveResponseDto("Session removed from your agenda.", count);
         }
 

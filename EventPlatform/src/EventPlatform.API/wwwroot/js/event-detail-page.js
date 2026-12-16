@@ -129,6 +129,11 @@
             clearTimeout(sessionsRefreshTimer);
             sessionsRefreshTimer = setTimeout(function () { detail.apply(); }, 600);
         });
+        // the same user changed agenda/favorites in another tab or device
+        Realtime.on('myListChanged', function (d) {
+            if (d.kind === 'agenda') setAgendaButtonUi(d.sessionId, d.added);
+            else setFavoriteButtonUi(d.sessionId, d.added);
+        });
         Realtime.on('resync', function () { detail.apply(); });   // catch up after a dropped connection
         Realtime.joinEvent(eventId);
         Realtime.start();

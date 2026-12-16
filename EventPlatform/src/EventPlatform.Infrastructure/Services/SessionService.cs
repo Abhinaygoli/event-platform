@@ -262,6 +262,9 @@ namespace EventPlatform.Infrastructure.Services
                 NotificationTypes.SessionAdded, $"New session added: \"{session.Title}\".", session.Id);
             await _realtime.PushSessionsChangedAsync(session.EventId, session.Id, null, "upcoming",
             await _db.Sessions.CountAsync(s => s.EventId == session.EventId));
+            if (session.SpeakerId.HasValue)
+                await _notifications.NotifySpeakerAsync(session.SpeakerId.Value, session.EventId, session.Id,
+                    NotificationTypes.SpeakerAssigned, $"You've been assigned to the session \"{session.Title}\".");
             // reload with includes
             return await GetByIdAsync(session.Id, null);
         }
@@ -326,6 +329,7 @@ namespace EventPlatform.Infrastructure.Services
             var timeChanged = !locked && (dto.StartTime != session.StartTime || dto.EndTime != session.EndTime);
             var fromTab = SessionTabs.Of(session.Status, session.StartTime, session.EndTime);
             var roomChanged = !locked && dto.Room != session.Room;
+            var oldSpeakerId = session.SpeakerId;
 
             // ---- Apply only what's allowed ----
             session.Description = dto.Description; // always editable
@@ -357,6 +361,15 @@ namespace EventPlatform.Infrastructure.Services
                 await _notifications.NotifySessionAgendaUsersAsync(session.Id, session.EventId,
                     NotificationTypes.SessionUpdated, $"Session \"{session.Title}\" {change}.");
             await _realtime.PushSessionsChangedAsync(session.EventId, session.Id, fromTab, SessionTabs.Of(session.Status, session.StartTime, session.EndTime));
+            if (!locked && oldSpeakerId != session.SpeakerId)
+            {
+                if (oldSpeakerId.HasValue)
+                    await _notifications.NotifySpeakerAsync(oldSpeakerId.Value, session.EventId, session.Id,
+                        NotificationTypes.SessionUpdated, $"You're no longer assigned to the session \"{session.Title}\".");
+                if (session.SpeakerId.HasValue)
+                    await _notifications.NotifySpeakerAsync(session.SpeakerId.Value, session.EventId, session.Id,
+                        NotificationTypes.SpeakerAssigned, $"You've been assigned to the session \"{session.Title}\".");
+            }
             return await GetByIdAsync(session.Id, null);
         }
 
@@ -441,6 +454,12 @@ namespace EventPlatform.Infrastructure.Services
             var title = session.Title;
             var eventId = session.EventId;
             var fromTab = SessionTabs.Of(session.Status, session.StartTime, session.EndTime);
+
+            var speakerUserId = await _db.Sessions.Where(s => s.Id == id && s.Speaker != null)
+                .Select(s => (Guid?)s.Speaker!.UserId).FirstOrDefaultAsync();
+            if (speakerUserId.HasValue && !agendaUserIds.Contains(speakerUserId.Value))
+                agendaUserIds.Add(speakerUserId.Value);
+
             SessionCascadeHelper.MarkSessionDeleted(session);
 
             await _db.SaveChangesAsync();

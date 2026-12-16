@@ -286,8 +286,8 @@ namespace EventPlatform.Infrastructure.Services
                 await _notifications.NotifySessionAgendaUsersAsync(cs.Id, ev.Id,
                     NotificationTypes.SessionCancelled, $"Session \"{cs.Title}\" has been cancelled.");
 
-            if (cancelledSessions.Count > 0)
-                await _realtime.PushSessionsChangedAsync(ev.Id, Guid.Empty);
+            foreach (var cs in cancelledSessions)
+                await _realtime.PushSessionsChangedAsync(ev.Id, cs.Id, "upcoming", "cancelled");
             // if the event's dates or location changed, notify all registrants
             if (detailsChanged)
                 await _notifications.NotifyEventRegistrantsAsync(ev.Id,

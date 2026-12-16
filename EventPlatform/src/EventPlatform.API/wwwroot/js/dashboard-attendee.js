@@ -154,6 +154,16 @@
                 else if (section === 'favorites') fetchFavorites();
             }, 600);
         });
+        // agenda/favorites changed in another tab or device: refresh the section that's on screen
+        var listsTimer;
+        Realtime.on('myListChanged', function (d) {
+            clearTimeout(listsTimer);
+            listsTimer = setTimeout(function () {
+                var section = attendee.section();
+                if (section === 'agenda' && d.kind === 'agenda' && agendaState.loaded) refreshAgenda();
+                else if (section === 'favorites' && d.kind === 'favorite') fetchFavorites();
+            }, 600);
+        });
         const name = Auth.getName();
         document.getElementById('att-name').textContent = name;
         document.getElementById('att-avatar').textContent = (name && name.charAt(0).toUpperCase()) || 'A';

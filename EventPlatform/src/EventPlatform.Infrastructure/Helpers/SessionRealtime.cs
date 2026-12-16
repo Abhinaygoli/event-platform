@@ -14,16 +14,18 @@ namespace EventPlatform.Infrastructure.Helpers
     {
         // Best-effort: a live-count push must never fail the user's agenda/favorite action
         public static async Task PushCountsAsync(AppDbContext db, IRealtimePublisher realtime,
-            Guid sessionId, int? agendaCount, int? favoriteCount)
+             Guid sessionId, int? agendaCount, int? favoriteCount, Guid userId, bool added)
         {
             try
             {
-                var eventId = await db.Sessions.Where(s => s.Id == sessionId)
-                    .Select(s => s.EventId).FirstOrDefaultAsync();
+                var eventId = await db.Sessions.Where(s => s.Id == sessionId).Select(s => s.EventId).FirstOrDefaultAsync();
                 if (eventId != Guid.Empty)
                     await realtime.PushSessionCountsAsync(eventId, new SessionCountsDto(sessionId, agendaCount, favoriteCount));
+
+                // the same user's other tabs and devices
+                await realtime.PushMyListChangedAsync(userId, agendaCount.HasValue ? "agenda" : "favorite", sessionId, added);
             }
-            catch { /* ignore: counts re-sync on the next page load */ }
+            catch { /* best-effort */ }
         }
     }
 }

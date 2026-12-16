@@ -41,32 +41,55 @@ namespace EventPlatform.Infrastructure.Services
         public Task<int> GetUnreadCountAsync(Guid userId) =>
             _db.Notifications.CountAsync(n => n.UserId == userId && !n.IsRead);
 
-        public Task MarkReadAsync(Guid userId, Guid id) =>
-            _db.Notifications.Where(n => n.Id == id && n.UserId == userId)
+        public async Task MarkReadAsync(Guid userId, Guid id)
+        {
+            var changed = await _db.Notifications.Where(n => n.Id == id && n.UserId == userId && !n.IsRead)
                 .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true));
+            if (changed > 0) await PushReadStateAsync(userId, id, true);
+        }
 
-        public Task MarkAllReadAsync(Guid userId) =>
-            _db.Notifications.Where(n => n.UserId == userId && !n.IsRead)
+        public async Task MarkAllReadAsync(Guid userId)
+        {
+            var changed = await _db.Notifications.Where(n => n.UserId == userId && !n.IsRead)
                 .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true));
+            if (changed > 0) await PushReadStateAsync(userId, null, true);
+        }
 
-        public Task MarkUnreadAsync(Guid userId, Guid id) =>
-            _db.Notifications.Where(n => n.Id == id && n.UserId == userId)
+        public async Task MarkUnreadAsync(Guid userId, Guid id)
+        {
+            var changed = await _db.Notifications.Where(n => n.Id == id && n.UserId == userId && n.IsRead)
                 .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, false));
+            if (changed > 0) await PushReadStateAsync(userId, id, false);
+        }
 
         // "All" now means all, including notifications the user hasn't scrolled to yet
-        public Task MarkAllUnreadAsync(Guid userId) =>
-            _db.Notifications.Where(n => n.UserId == userId && n.IsRead)
+        public async Task MarkAllUnreadAsync(Guid userId)
+        {
+            var changed = await _db.Notifications.Where(n => n.UserId == userId && n.IsRead)
                 .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, false));
+            if (changed > 0) await PushReadStateAsync(userId, null, false);
+        }
 
         public async Task NotifySessionAgendaUsersAsync(Guid sessionId, Guid eventId, string type, string message)
         {
             try
             {
-                var userIds = await _db.AgendaItems.Where(a => a.SessionId == sessionId) //soft deleted agenda items are ignored
+                var userIds = await _db.AgendaItems.Where(a => a.SessionId == sessionId)
                     .Select(a => a.UserId).Distinct().ToListAsync();
+
+                // the session's speaker hears about their own session too
+                var speakerUserId = await _db.Sessions
+                    .Where(s => s.Id == sessionId && s.Speaker != null)
+                    .Select(s => (Guid?)s.Speaker!.UserId).FirstOrDefaultAsync();
+                if (speakerUserId.HasValue && !userIds.Contains(speakerUserId.Value))
+                    userIds.Add(speakerUserId.Value);
+
                 await CreateAndPushAsync(userIds, eventId, sessionId, type, message);
             }
-            catch (Exception ex) { _logger.LogError(ex, "Failed to notify agenda users of session {SessionId}", sessionId); }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to notify agenda users of session {SessionId}", sessionId);
+            }
         }
 
         public async Task NotifyEventRegistrantsAsync(Guid eventId, string type, string message, Guid? sessionId = null)
@@ -107,6 +130,41 @@ namespace EventPlatform.Infrastructure.Services
             return userIds.Count;
         }
 
+        public async Task NotifySpeakerAsync(Guid speakerId, Guid eventId, Guid sessionId, string type, string message)
+        {
+            try
+            {
+                var userId = await _db.Speakers.Where(sp => sp.Id == speakerId)
+                    .Select(sp => (Guid?)sp.UserId).FirstOrDefaultAsync();
+                if (userId.HasValue)
+                    await CreateAndPushAsync(new List<Guid> { userId.Value }, eventId, sessionId, type, message);
+            }
+            catch (Exception ex) { _logger.LogError(ex, "Failed to notify speaker {SpeakerId}", speakerId); }
+        }
+
+        public async Task NotifySpeakerAgendaMilestoneAsync(Guid sessionId, int count)
+        {
+            try
+            {
+                var s = await _db.Sessions.AsNoTracking()
+                    .Where(x => x.Id == sessionId && x.Speaker != null)
+                    .Select(x => new { x.Title, x.EventId, SpeakerUserId = x.Speaker!.UserId })
+                    .FirstOrDefaultAsync();
+                if (s == null) return;
+
+                // each milestone is sent once, even if people remove and re-add the session
+                var prefix = $"{count} attendees";
+                var already = await _db.Notifications.AnyAsync(n =>
+                    n.UserId == s.SpeakerUserId && n.SessionId == sessionId &&
+                    n.Type == NotificationTypes.SpeakerMilestone && n.Message.StartsWith(prefix));
+                if (already) return;
+
+                await CreateAndPushAsync(new List<Guid> { s.SpeakerUserId }, s.EventId, sessionId,
+                    NotificationTypes.SpeakerMilestone, $"{prefix} have added \"{s.Title}\" to their agenda.");
+            }
+            catch (Exception ex) { _logger.LogError(ex, "Failed milestone notification for session {SessionId}", sessionId); }
+        }
+
         private async Task CreateAndPushAsync(List<Guid> userIds, Guid? eventId, Guid? sessionId, string type, string message)
         {
             if (userIds.Count == 0) return;
@@ -130,6 +188,16 @@ namespace EventPlatform.Infrastructure.Services
             foreach (var n in rows)
                 await _realtime.PushNotificationAsync(n.UserId,
                     new NotificationDto(n.Id, n.Type, n.Message, n.EventId, n.SessionId, false, n.CreatedAt));
+        }
+
+        private async Task PushReadStateAsync(Guid userId, Guid? id, bool isRead)
+        {
+            try
+            {
+                var unread = await _db.Notifications.CountAsync(n => n.UserId == userId && !n.IsRead);
+                await _realtime.PushNotificationsChangedAsync(userId, id, isRead, unread);
+            }
+            catch (Exception ex) { _logger.LogWarning(ex, "Failed to push read-state change for {UserId}", userId); }
         }
     }
 }

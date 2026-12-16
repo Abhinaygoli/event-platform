@@ -96,7 +96,7 @@ namespace EventPlatform.Infrastructure.Services
 
             await _db.SaveChangesAsync();
             var count = await FavoriteCountAsync(sessionId);
-            await SessionRealtime.PushCountsAsync(_db, _realtime, sessionId, null, count);
+            await SessionRealtime.PushCountsAsync(_db, _realtime, sessionId, null, count, userId, true);
             return new SessionSaveResponseDto("Session added to favorites.", count);
         }
 
@@ -107,7 +107,7 @@ namespace EventPlatform.Infrastructure.Services
 
             if (fav != null) { fav.IsDeleted = true; await _db.SaveChangesAsync(); }
             var count = await FavoriteCountAsync(sessionId);
-            if (fav != null) await SessionRealtime.PushCountsAsync(_db, _realtime, sessionId, null, count);
+            if (fav != null) await SessionRealtime.PushCountsAsync(_db, _realtime, sessionId, null, count, userId, false);
             return new SessionSaveResponseDto("Session removed from favorites.", count);
         }
 

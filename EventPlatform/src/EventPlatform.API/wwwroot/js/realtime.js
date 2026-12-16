@@ -36,6 +36,9 @@ const Realtime = (() => {
         c.on('ReceiveNotification', n => emit('notification', n));
         c.on('SessionCountsChanged', d => emit('counts', d));
         c.on('SessionsChanged', d => emit('sessionsChanged', d));
+        c.on('NotificationsChanged', d => emit('notificationsChanged', d));
+        c.on('MyListChanged', d => emit('myListChanged', d));
+        c.on('SpeakerSessionsChanged', d => emit('speakerSessionsChanged', d));
         c.onreconnected(async () => { await rejoin(); emit('resync'); });
         c.onclose(() => {
             if (connection !== c) return;              // closed on purpose via stop()

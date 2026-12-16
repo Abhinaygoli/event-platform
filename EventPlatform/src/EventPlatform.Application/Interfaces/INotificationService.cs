@@ -21,5 +21,7 @@ namespace EventPlatform.Application.Interfaces
         Task NotifyEventRegistrantsAsync(Guid eventId, string type, string message, Guid? sessionId = null);
         Task NotifyUsersAsync(IReadOnlyCollection<Guid> userIds, Guid? eventId, string type, string message);
         Task<int> SendEventAnnouncementAsync(Guid eventId, string message);
+        Task NotifySpeakerAsync(Guid speakerId, Guid eventId, Guid sessionId, string type, string message);
+        Task NotifySpeakerAgendaMilestoneAsync(Guid sessionId, int count);
     }
 }

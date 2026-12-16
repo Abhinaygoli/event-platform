@@ -730,12 +730,7 @@ async function toggleAgenda(sessionId, isInAgenda) {
         }
 
         const nowSaved = !isInAgenda;
-        if (btn) {
-            btn.textContent = nowSaved ? '✓ In Agenda' : '+ Agenda';
-            btn.classList.toggle('btn-primary', nowSaved);
-            btn.classList.toggle('btn-ghost', !nowSaved);
-            btn.setAttribute('onclick', `toggleAgenda('${sessionId}', ${nowSaved})`);
-        }
+        setAgendaButtonUi(sessionId, nowSaved);
         setSessionCount(sessionId, 'agenda', res?.count);
     } catch (err) {
         showToast(err.message, 'error');
@@ -760,10 +755,7 @@ async function toggleFavorite(sessionId, isFavorited) {
         }
 
         const nowSaved = !isFavorited;
-        if (btn) {
-            btn.textContent = nowSaved ? '❤️' : '🤍';
-            btn.setAttribute('onclick', `toggleFavorite('${sessionId}', ${nowSaved})`);
-        }
+        setFavoriteButtonUi(sessionId, nowSaved);
         setSessionCount(sessionId, 'favorites', res?.count);
     } catch (err) {
         showToast(err.message, 'error');
@@ -853,6 +845,22 @@ function setSessionCount(sessionId, kind, count) {
     const el = document.querySelector(`#session-${sessionId} [data-count="${kind}"]`);
     if (!el || typeof count !== 'number') return;     // ignore a missing count rather than showing garbage
     el.textContent = `${kind === 'agenda' ? '📋' : '❤️'} ${count}`;
+}
+
+function setAgendaButtonUi(sessionId, saved) {
+    const btn = document.getElementById(`agenda-btn-${sessionId}`);
+    if (!btn) return;
+    btn.textContent = saved ? '✓ In Agenda' : '+ Agenda';
+    btn.classList.toggle('btn-primary', saved);
+    btn.classList.toggle('btn-ghost', !saved);
+    btn.setAttribute('onclick', `toggleAgenda('${sessionId}', ${saved})`);
+}
+
+function setFavoriteButtonUi(sessionId, saved) {
+    const btn = document.getElementById(`fav-btn-${sessionId}`);
+    if (!btn) return;
+    btn.textContent = saved ? '❤️' : '🤍';
+    btn.setAttribute('onclick', `toggleFavorite('${sessionId}', ${saved})`);
 }
 
 //Validate session form fields

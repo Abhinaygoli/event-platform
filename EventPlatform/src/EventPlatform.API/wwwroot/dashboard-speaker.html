@@ -11,7 +11,7 @@
 <body>
     <div class="bg-mesh"></div>
     <div class="bg-noise"></div>
-
+    <div id="notif-bell" class="notif-floating"></div>
     <div class="page-content dashboard">
 
         <aside class="sidebar">
@@ -139,6 +139,9 @@
 
     <div id="toast-container"></div>
     <script src="/js/auth.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
+    <script src="/js/realtime.js"></script>
+    <script src="/js/notifications.js"></script>
     <script src="/js/router.js"></script>
     <script src="/js/confirm-modal.js"></script>
     <script src="/js/pagination.js"></script>
@@ -152,37 +155,37 @@
     <script>
 
 
-        // document.addEventListener('DOMContentLoaded', async () => {
-        //     //Auth.requireAuth();
-        //     const ok = await requireAuthWithRefresh();  // ← replaces Auth.requireAuth()
-        //     if (!ok) return;
-        //     if (Auth.getRole() !== 'Speaker') { Auth.redirectByRole(); return; }
-        //     initPageRole();
-        //     document.getElementById('spk-name').textContent = Auth.getName();
-        //     document.getElementById('spk-avatar').textContent = Auth.getName()?.charAt(0)?.toUpperCase() || 'S';
+                        // document.addEventListener('DOMContentLoaded', async () => {
+                        //     //Auth.requireAuth();
+                        //     const ok = await requireAuthWithRefresh();  // ← replaces Auth.requireAuth()
+                        //     if (!ok) return;
+                        //     if (Auth.getRole() !== 'Speaker') { Auth.redirectByRole(); return; }
+                        //     initPageRole();
+                        //     document.getElementById('spk-name').textContent = Auth.getName();
+                        //     document.getElementById('spk-avatar').textContent = Auth.getName()?.charAt(0)?.toUpperCase() || 'S';
 
-        //     await loadSpeakerProfile();
-        // });
+                        //     await loadSpeakerProfile();
+                        // });
 
-        // tab click
-        // document.querySelectorAll(".speaker-session-tab").forEach(tab => {
-        //     tab.addEventListener("click", function () {
-        //         document.querySelectorAll(".speaker-session-tab")
-        //             .forEach(t => t.classList.remove("active"));
-        //         this.classList.add("active");
-        //         document.getElementById("speaker-sessions-pagination").innerHTML = ''
-        //         loadMySessions(this.dataset.tab, page = 1, pageSize = 5)
-        //     });
-        // });
-        // function showSection(name) {
-        //     ['profile', 'sessions'].forEach(s => {
-        //         document.getElementById(`section-${s}`).classList.toggle('hidden', s !== name);
-        //     });
-        //     document.querySelectorAll('.sidebar-link').forEach((el, i) => {
-        //         el.classList.toggle('active', i === ['profile', 'sessions'].indexOf(name));
-        //     });
-        //     if (name === 'sessions') loadMySessions("live", page = 1, pageSize = 5);
-        // }
+                        // tab click
+                        // document.querySelectorAll(".speaker-session-tab").forEach(tab => {
+                        //     tab.addEventListener("click", function () {
+                        //         document.querySelectorAll(".speaker-session-tab")
+                        //             .forEach(t => t.classList.remove("active"));
+                        //         this.classList.add("active");
+                        //         document.getElementById("speaker-sessions-pagination").innerHTML = ''
+                        //         loadMySessions(this.dataset.tab, page = 1, pageSize = 5)
+                        //     });
+                        // });
+                        // function showSection(name) {
+                        //     ['profile', 'sessions'].forEach(s => {
+                        //         document.getElementById(`section-${s}`).classList.toggle('hidden', s !== name);
+                        //     });
+                        //     document.querySelectorAll('.sidebar-link').forEach((el, i) => {
+                        //         el.classList.toggle('active', i === ['profile', 'sessions'].indexOf(name));
+                        //     });
+                        //     if (name === 'sessions') loadMySessions("live", page = 1, pageSize = 5);
+                        // }
     </script>
 </body>
 </html>
