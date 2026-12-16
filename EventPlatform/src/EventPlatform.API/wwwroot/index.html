@@ -37,7 +37,7 @@
                 <div class="hero-badge">
                     <span class="badge badge-accent">
                         <span class="badge-dot"></span>
-                        Now live — AI-powered recommendations
+                        Now live — real-time notifications &amp; analytics
                     </span>
                 </div>
 
@@ -48,7 +48,7 @@
 
                 <p class="hero-subtitle">
                     Manage events end-to-end. Empower speakers. Delight attendees.<br />
-                    From session scheduling to real-time notifications — all in one place.
+                    From session scheduling to live notifications and analytics — all in one place.
                 </p>
 
                 <div class="hero-actions">
@@ -78,8 +78,7 @@
                     </div>
                     <div class="preview-body">
                         <div class="preview-sidebar">
-                            <div class="preview-nav-item active">Dashboard</div>
-                            <div class="preview-nav-item">Sessions</div>
+                            <div class="preview-nav-item active">Events</div>
                             <div class="preview-nav-item">Speakers</div>
                             <div class="preview-nav-item">Analytics</div>
                         </div>
@@ -127,10 +126,10 @@
                 </div>
                 <!-- Floating cards -->
                 <div class="float-card float-card-1">
-                    <div class="float-card-icon">🎯</div>
+                    <div class="float-card-icon">📊</div>
                     <div>
-                        <div class="float-card-title">AI Recommendations</div>
-                        <div class="float-card-sub">Personalised for you</div>
+                        <div class="float-card-title">Live Analytics</div>
+                        <div class="float-card-sub">Registrations &amp; fill rates</div>
                     </div>
                 </div>
                 <div class="float-card float-card-2">
@@ -151,8 +150,8 @@
             </div>
             <div class="stat-divider"></div>
             <div class="stat-item">
-                <div class="stat-num">25+</div>
-                <div class="stat-label">REST API endpoints</div>
+                <div class="stat-num">REST</div>
+                <div class="stat-label">API documented with Swagger</div>
             </div>
             <div class="stat-divider"></div>
             <div class="stat-item">
@@ -161,8 +160,8 @@
             </div>
             <div class="stat-divider"></div>
             <div class="stat-item">
-                <div class="stat-num">AI</div>
-                <div class="stat-label">Session recommendations</div>
+                <div class="stat-num">Live</div>
+                <div class="stat-label">Analytics dashboard</div>
             </div>
         </div>
 
@@ -178,7 +177,7 @@
                 <div class="feature-card card card-glow">
                     <div class="feature-icon">🔐</div>
                     <h3>Role-Based Access</h3>
-                    <p>Admin, Speaker, Attendee — each role gets a tailored dashboard and scoped API access via JWT.</p>
+                    <p>Admin, Speaker, Attendee — each role gets a tailored dashboard and scoped API access via JWT, with secure refresh-token rotation.</p>
                     <div class="feature-tags">
                         <span class="badge badge-accent">JWT</span>
                         <span class="badge badge-accent">RBAC</span>
@@ -188,7 +187,7 @@
                 <div class="feature-card card card-glow feature-card-tall">
                     <div class="feature-icon">📅</div>
                     <h3>Session Management</h3>
-                    <p>Full lifecycle: schedule, assign speakers, track capacity, mark live or completed.</p>
+                    <p>Full lifecycle: schedule sessions, assign speakers, track capacity — status moves to Live and Completed automatically.</p>
                     <div class="feature-mini-preview">
                         <div class="mini-session upcoming">Upcoming</div>
                         <div class="mini-session live-s">Live</div>
@@ -203,25 +202,26 @@
                 <div class="feature-card card card-glow">
                     <div class="feature-icon">🔔</div>
                     <h3>Real-time Notifications</h3>
-                    <p>SignalR pushes live updates when sessions go live — no page refresh needed.</p>
+                    <p>SignalR powers a notification bell, live agenda and favorite counts, and "going live" reminders — no page refresh needed.</p>
                     <div class="feature-tags">
                         <span class="badge badge-pink">SignalR</span>
                     </div>
                 </div>
 
                 <div class="feature-card card card-glow">
-                    <div class="feature-icon">🤖</div>
-                    <h3>AI Recommendations</h3>
-                    <p>GPT-4o-mini analyses your agenda to suggest sessions you'll actually care about.</p>
+                    <div class="feature-icon">🔎</div>
+                    <h3>Event Discovery</h3>
+                    <p>Browse live, upcoming and past events with search and pagination — your filters stay in the URL.</p>
                     <div class="feature-tags">
-                        <span class="badge badge-accent">OpenAI</span>
+                        <span class="badge badge-accent">Search</span>
+                        <span class="badge badge-accent">Clean URLs</span>
                     </div>
                 </div>
 
                 <div class="feature-card card card-glow">
                     <div class="feature-icon">📊</div>
                     <h3>Analytics Dashboard</h3>
-                    <p>Session fill rates, registration trends, attendance heatmaps — all from SQL aggregation views.</p>
+                    <p>Registration trends, session fill rates and top favorites — filterable by event and date range.</p>
                     <div class="feature-tags">
                         <span class="badge badge-purple">SQL Views</span>
                         <span class="badge badge-purple">Chart.js</span>
@@ -254,8 +254,8 @@
                     <ul class="role-list">
                         <li>Create and manage events</li>
                         <li>Schedule sessions &amp; assign speakers</li>
-                        <li>Monitor analytics dashboard</li>
-                        <li>Send notifications to attendees</li>
+                        <li>Monitor analytics by event and date range</li>
+                        <li>Send event announcements to attendees</li>
                     </ul>
                 </div>
                 <div class="role-card card">
@@ -266,7 +266,7 @@
                         <li>Manage speaker profile &amp; bio</li>
                         <li>View assigned sessions</li>
                         <li>See attendee count per session</li>
-                        <li>Update session details</li>
+                        <li>Get real-time notifications</li>
                     </ul>
                 </div>
                 <div class="role-card card">
@@ -277,7 +277,7 @@
                         <li>Browse and register for events</li>
                         <li>Build a personal agenda</li>
                         <li>Favourite sessions</li>
-                        <li>Get AI-powered suggestions</li>
+                        <li>Get live reminders when sessions start</li>
                     </ul>
                 </div>
             </div>
@@ -315,7 +315,7 @@
                     <a href="/register">Register</a>
                 </div>
                 <div class="footer-stack">
-                    Built with ASP.NET Core 8 · PostgreSQL · SignalR · OpenAI
+                    Built with ASP.NET Core 8 · PostgreSQL · SignalR · Chart.js
                 </div>
             </div>
         </footer>

@@ -301,12 +301,25 @@ function showToast(message, type = 'success', options = {}) {
 }
 
 // ── Password visibility toggle ────────────────────────────────
-function togglePassword(toggleEl) {
-    const input = toggleEl.previousElementSibling;
-    const isText = input.type === 'text';
-    input.type = isText ? 'password' : 'text';
-    toggleEl.textContent = isText ? '👁' : '🙈';
+function togglePassword(btn) {
+    const wrapper = btn.closest('.input-wrapper');
+    const input = wrapper && wrapper.querySelector('input');
+    if (!input) return;
+
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+
+    btn.classList.toggle('is-visible', show);
+    btn.setAttribute('aria-pressed', String(show));
+    btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    btn.title = show ? 'Hide password' : 'Show password';
 }
+// function togglePassword(toggleEl) {
+//     const input = toggleEl.previousElementSibling;
+//     const isText = input.type === 'text';
+//     input.type = isText ? 'password' : 'text';
+//     toggleEl.textContent = isText ? '👁' : '🙈';
+// }
 
 // ── Register form handler ─────────────────────────────────────
 async function handleRegister(e) {

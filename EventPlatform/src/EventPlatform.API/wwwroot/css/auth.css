@@ -274,6 +274,64 @@
     color: var(--text-muted);
 }
 
+/* Password visibility toggle (SVG eye) */
+.input-wrapper .form-input.has-toggle {
+    padding-right: 44px; /* keep typed text clear of the icon */
+}
+
+.input-wrapper .input-toggle {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: color .15s ease, background-color .15s ease;
+}
+
+    .input-wrapper .input-toggle:hover {
+        color: var(--text-primary);
+        background: rgba(255, 255, 255, 0.06);
+    }
+
+    .input-wrapper .input-toggle:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+        color: var(--accent);
+    }
+
+.input-toggle svg {
+    width: 18px;
+    height: 18px;
+    pointer-events: none;
+}
+
+/* eye = password hidden (click to show), eye-off = password visible (click to hide) */
+.input-toggle .icon-eye-off {
+    display: none;
+}
+
+.input-toggle.is-visible {
+    color: var(--accent);
+}
+
+    .input-toggle.is-visible .icon-eye {
+        display: none;
+    }
+
+    .input-toggle.is-visible .icon-eye-off {
+        display: block;
+    }
+
 /* ── Responsive ────────────────────────────────────────────── */
 @media (max-width: 900px) {
     .auth-page {
