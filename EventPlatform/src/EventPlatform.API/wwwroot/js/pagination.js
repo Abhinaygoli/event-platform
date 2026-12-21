@@ -83,7 +83,7 @@ class PaginationManager {
                     <label for="page-size-select-${containerId}" class="page-size-label">Items per page:</label>
                     <select id="page-size-select-${containerId}" class="page-size-select" onchange="window.__paginationManager && window.__paginationManager.changePageSize(this.value)">
                         ${this.options.pageSizes.map(size => 
-                            `<option value="${size}" ${size === data.pageSize ? 'selected' : ''} style="color:#000;">${size}</option>`
+                            `<option value="${size}" ${size === data.pageSize ? 'selected' : ''} style="color:#fff;">${size}</option>`
                         ).join('')}
                     </select>
                 </div>

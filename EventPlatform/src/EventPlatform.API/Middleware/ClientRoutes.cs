@@ -16,6 +16,8 @@
                 ["/events"] = "events.html",
                 ["/speakers"] = "speakers.html",
                 ["/events/{id}"] = "event-detail.html",
+                ["/privacy"] = "privacy.html",
+                ["/terms"] = "terms.html"
             };
 
         /// <summary>
@@ -37,6 +39,8 @@
                 ["/index.html"] = "/",
                 ["/login.html"] = "/login",
                 ["/register.html"] = "/register",
+                ["/privacy.html"] = "/privacy",
+                ["/terms.html"] = "/terms",
                 ["/events.html"] = "/events",
                 ["/speakers.html"] = "/speakers",
                 ["/dashboard-speaker.html"] = "/speaker/profile",

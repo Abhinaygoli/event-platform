@@ -125,3 +125,102 @@ function centerActiveTab(smooth) {
         behavior: smooth ? 'smooth' : 'auto'
     });
 }
+
+/* Mobile navigation menu (hamburger dropdown).
+ *
+ * For every <nav class="nav"> (landing, events, event detail ...) and <aside class="sidebar">
+ * (admin / attendee / speaker dashboards) this script:
+ *   1. moves the collapsible items (links, sign-in area, user block, logout) into one wrapper element
+ *      (.nav-menu / .sidebar-menu), so CSS can show it as an overlay dropdown on phones
+ *      (on wide screens the wrapper uses display: contents, so nothing changes), and
+ *   2. adds the hamburger button and its open / close behavior.
+ *
+ * The notification bell stays where it is (outside the wrapper), so it is always visible in the header.
+ *
+ * Include once per page, after common.js:  <script src="/js/mobile-nav.js"></script>
+ */
+(function () {
+    'use strict';
+
+    const MOBILE = window.matchMedia('(max-width: 768px)');
+
+    const ICONS =
+        '<svg class="icon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">' +
+        '<path d="M4 6h16M4 12h16M4 18h16" /></svg>' +
+        '<svg class="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">' +
+        '<path d="M6 6l12 12M18 6L6 18" /></svg>';
+
+    // Moves every child of `host` that is not "kept" into a new wrapper element.
+    function wrap(host, className, isKept) {
+        let menu = host.querySelector(':scope > .' + className);
+        if (menu) return menu;
+
+        menu = document.createElement('div');
+        menu.className = className;
+        Array.from(host.children).forEach(function (child) {
+            if (!isKept(child)) menu.appendChild(child);
+        });
+        host.appendChild(menu);
+        return menu;
+    }
+
+    // root     = element that gets the .is-open class (nav or sidebar)
+    // menuHost = element whose children are collapsed (.nav-links, or the sidebar itself)
+    function setup(root, menuHost, className, isKept) {
+        if (root.querySelector(':scope > .menu-toggle')) return;   // already wired
+
+        const menu = wrap(menuHost, className, isKept);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'menu-toggle';
+        btn.setAttribute('aria-label', 'Open menu');
+        btn.setAttribute('aria-expanded', 'false');
+        btn.innerHTML = ICONS;
+
+        // sidebar: button right after the logo; nav: at the end of the bar (after the bell)
+        if (root === menuHost) root.insertBefore(btn, menu);
+        else root.appendChild(btn);
+
+        const isOpen = function () { return root.classList.contains('is-open'); };
+
+        const setOpen = function (open) {
+            root.classList.toggle('is-open', open);
+            btn.setAttribute('aria-expanded', String(open));
+            btn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+        };
+
+        btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            setOpen(!isOpen());
+        });
+
+        // choosing a link (or Logout) closes the menu
+        root.addEventListener('click', function (e) {
+            if (e.target.closest('.menu-toggle')) return;
+            if (e.target.closest('a')) setOpen(false);
+        });
+
+        // tap outside / Escape / growing past the phone breakpoint
+        document.addEventListener('click', function (e) {
+            if (isOpen() && !root.contains(e.target)) setOpen(false);
+        });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && isOpen()) { setOpen(false); btn.focus(); }
+        });
+        MOBILE.addEventListener('change', function () { setOpen(false); });
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('nav.nav').forEach(function (nav) {
+            const links = nav.querySelector(':scope > .nav-links');
+            if (links) setup(nav, links, 'nav-menu', function (c) { return c.id === 'notif-bell'; });
+        });
+
+        document.querySelectorAll('aside.sidebar').forEach(function (sidebar) {
+            setup(sidebar, sidebar, 'sidebar-menu', function (c) {
+                return c.classList.contains('sidebar-logo') || c.classList.contains('menu-toggle');
+            });
+        });
+    });
+})();

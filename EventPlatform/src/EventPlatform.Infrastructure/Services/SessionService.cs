@@ -235,7 +235,7 @@ namespace EventPlatform.Infrastructure.Services
                 throw new KeyNotFoundException("Speaker not found.");
 
             ValidateSessionFields(dto.Title, dto.Room, dto.StartTime, dto.EndTime, dto.MaxCapacity);
-
+            await EnsureNoScheduleConflictAsync(dto.EventId, dto.SpeakerId, dto.Room, dto.StartTime, dto.EndTime);
             if (dto.StartTime < DateTime.UtcNow)
             {
                 throw new ArgumentException(
@@ -326,6 +326,14 @@ namespace EventPlatform.Infrastructure.Services
                 throw new InvalidOperationException(
                     $"Cannot change the speaker once the session is {sessionStatus}.");
 
+            var scheduleChanged = !locked && (
+                dto.SpeakerId != session.SpeakerId || dto.Room != session.Room ||
+                dto.StartTime != session.StartTime || dto.EndTime != session.EndTime);
+
+            if (scheduleChanged)
+                await EnsureNoScheduleConflictAsync(session.EventId, dto.SpeakerId, dto.Room,
+                    dto.StartTime, dto.EndTime, session.Id);
+
             var timeChanged = !locked && (dto.StartTime != session.StartTime || dto.EndTime != session.EndTime);
             var fromTab = SessionTabs.Of(session.Status, session.StartTime, session.EndTime);
             var roomChanged = !locked && dto.Room != session.Room;
@@ -397,6 +405,11 @@ namespace EventPlatform.Infrastructure.Services
             if (!Enum.TryParse<SessionStatus>(dto.Status, true, out var parsed))
                 throw new ArgumentException($"Invalid status. Valid: Upcoming, Live, Completed, Cancelled");
             var fromTab = SessionTabs.Of(session.Status, session.StartTime, session.EndTime);
+
+            var oldStart = session.StartTime;
+            var oldEnd = session.EndTime;
+            var wasCancelled = session.Status == SessionStatus.Cancelled;
+
             // If dates provided, validate and update them
             if (dto.StartTime.HasValue && dto.EndTime.HasValue)
             {
@@ -411,7 +424,12 @@ namespace EventPlatform.Infrastructure.Services
                 session.StartTime = dto.StartTime.Value;
                 session.EndTime = dto.EndTime.Value;
             }
+            var timesChanged = session.StartTime != oldStart || session.EndTime != oldEnd;
+            var reactivated = wasCancelled && parsed != SessionStatus.Cancelled;
 
+            if (parsed != SessionStatus.Cancelled && (timesChanged || reactivated))
+                await EnsureNoScheduleConflictAsync(session.EventId, session.SpeakerId, session.Room,
+                    session.StartTime, session.EndTime, session.Id);
             var previous = session.Status;
             session.Status = parsed;
             await _db.SaveChangesAsync();
@@ -600,5 +618,27 @@ namespace EventPlatform.Infrastructure.Services
         /// </summary>
         private static SessionStatus GetDynamicStatus(Session session) =>
             SessionStatusRules.Compute(session.Status, session.StartTime, session.EndTime);
+
+        private async Task EnsureNoScheduleConflictAsync(
+            Guid eventId, Guid? speakerId, string? room,
+            DateTime start, DateTime end, Guid? excludeSessionId = null)
+        {
+            var overlapping = _db.Sessions.Where(s =>
+                s.Status != SessionStatus.Cancelled &&
+                s.StartTime < end && s.EndTime > start &&
+                (excludeSessionId == null || s.Id != excludeSessionId));
+
+            if (speakerId.HasValue &&
+                await overlapping.AnyAsync(s => s.SpeakerId == speakerId))
+                throw new InvalidOperationException(
+                    "This speaker already has another session at this time.");
+
+            var roomKey = room?.Trim().ToLower();
+            if (!string.IsNullOrEmpty(roomKey) &&
+                await overlapping.AnyAsync(s =>
+                    s.EventId == eventId && s.Room != null && s.Room.ToLower() == roomKey))
+                throw new InvalidOperationException(
+                    $"Room \"{room!.Trim()}\" is already booked at this time.");
+        }
     }
 }

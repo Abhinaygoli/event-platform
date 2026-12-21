@@ -18,7 +18,7 @@
     /* ------------------------------------------------------------------ config */
 
     const PUBLIC = {
-        home: '/', login: '/login', register: '/register', events: '/events', speakers: '/speakers',
+        home: '/', login: '/login', register: '/register', events: '/events', speakers: '/speakers', privacy: '/privacy', terms: '/terms'
     };
 
     // role -> base path + default section (keep in sync with ClientRoutes.cs)

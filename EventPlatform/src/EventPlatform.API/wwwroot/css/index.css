@@ -165,7 +165,6 @@
     border-radius: 8px;
     font-size: 11px;
     color: var(--text-muted);
-    cursor: pointer;
 }
 
     .preview-nav-item.active {
@@ -644,10 +643,9 @@
         gap: 48px;
     }
 
-    .hero-visual {
+    .float-card {
         display: none;
     }
-
     .features-grid {
         grid-template-columns: repeat(2,1fr);
     }
@@ -655,9 +653,42 @@
     .roles-grid {
         grid-template-columns: 1fr;
     }
+
+    .hero {
+        padding: 56px 32px 48px;
+    }
+
+    .features,
+    .how-section,
+    .cta-section {
+        padding: 0 32px;
+    }
+
+    .footer {
+        padding: 28px 32px;
+    }
+}
+
+/* the 4-item stats strip becomes a 2x2 grid (it was cramped between 640 and 900px) */
+@media (max-width: 900px) {
+    .stats-strip {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 24px;
+        margin: 0 24px 64px;
+        padding: 24px;
+    }
+
+    .stat-divider {
+        display: none;
+    }
 }
 
 @media (max-width: 640px) {
+/*    .hero-visual {
+        display: none;
+    }*/
+
     .hero {
         padding: 48px 24px 40px;
     }
@@ -671,14 +702,8 @@
     }
 
     .stats-strip {
-        flex-direction: column;
-        gap: 24px;
-        padding: 24px;
-    }
-
-    .stat-divider {
-        width: 40px;
-        height: 1px;
+        grid-template-columns: 1fr;
+        gap: 20px;
     }
 
     .cta-card {
@@ -704,5 +729,15 @@
     .footer-inner {
         flex-direction: column;
         align-items: flex-start;
+    }
+}
+@media (max-width: 480px) {
+    .hero-actions .btn,
+    .cta-actions .btn {
+        width: 100%;
+    }
+
+    .section-header {
+        margin-bottom: 40px;
     }
 }

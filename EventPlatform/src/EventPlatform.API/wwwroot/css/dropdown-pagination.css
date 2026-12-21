@@ -32,14 +32,13 @@
     outline: none;
 }
 
-.dropdown-trigger:hover:not(:disabled) {
+.dropdown-trigger:hover:not(:disabled),
+.dropdown-trigger:focus {
     border-color: var(--accent);
     background: rgba(110, 231, 247, 0.08);
 }
 
 .dropdown-trigger:focus {
-    border-color: var(--accent);
-    background: rgba(110, 231, 247, 0.08);
     box-shadow: 0 0 0 3px rgba(110, 231, 247, 0.1);
 }
 
@@ -82,37 +81,52 @@
     left: 0;
     right: 0;
     margin-top: 8px;
-    background: rgb(255 255 255);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
-    z-index: 1000;
-    overflow: hidden;
     display: none;
     flex-direction: column;
-    max-height: 0;
-    opacity: 0;
-    transform: translateY(-8px);
-    transition: all 0.2s ease;
-    pointer-events: none;
+    max-height: 350px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hover);
+    border-radius: var(--radius-md);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    z-index: 1000;
+    overflow: hidden;
 }
 
-.dropdown-menu.open {
-    display: flex;
-    max-height: 350px;
-    opacity: 1;
-    transform: translateY(0);
-    pointer-events: auto;
+    .dropdown-menu.open {
+        display: flex;
+        animation: dropdown-in .16s ease-out;
+    }
+
+@keyframes dropdown-in {
+    from {
+        opacity: 0;
+        transform: translateY(-6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
 }
 
 .dropdown-search {
-    padding: 12px 12px;
+    padding: 12px;
     border: none;
     border-bottom: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-primary);
     font-family: var(--font-body);
     font-size: 14px;
     outline: none;
-    transition: background 0.2s ease;
+}
+
+    .dropdown-search::placeholder {
+        color: var(--text-muted);
+    }
+
+.dropdown-options {
+    overflow-y: auto;
+    flex: 1;
 }
 
 .dropdown-search::placeholder {
@@ -122,23 +136,6 @@
 .dropdown-options {
     overflow-y: auto;
     flex: 1;
-}
-
-.dropdown-options::-webkit-scrollbar {
-    width: 6px;
-}
-
-.dropdown-options::-webkit-scrollbar-track {
-    background: transparent;
-}
-
-.dropdown-options::-webkit-scrollbar-thumb {
-    background: var(--border);
-    border-radius: 3px;
-}
-
-.dropdown-options::-webkit-scrollbar-thumb:hover {
-    background: var(--text-muted);
 }
 
 .dropdown-option {
@@ -172,11 +169,6 @@
     cursor: not-allowed;
     opacity: 0.5;
 }
-
-.text-muted {
-    color: var(--text-muted);
-}
-
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════
@@ -216,7 +208,7 @@
 
 .pagination-btn:hover:not(.disabled) {
     background: var(--accent);
-    color: var(--bg-primary);
+    color: var(--bg-base);
     border-color: var(--accent);
     transform: translateY(-2px);
     box-shadow: 0 4px 12px rgba(110, 231, 247, 0.2);
@@ -246,8 +238,49 @@
         display: none;
     }
 
-    .pagination-btn {
-        padding: 8px 12px;
+    .pagination-wrapper {
+        gap: 12px 8px;
+        padding: 14px 12px;
+    }
+
+    /* row 1: summary + page size */
+    .pagination-info {
+        order: 1;
+        flex: 1 1 100%;
+        justify-content: center;
+        gap: 8px 12px;
+    }
+
+    /* row 2: prev · numbers · next */
+    .pagination-wrapper > .pagination-btn:first-child {
+        order: 2;
+    }
+
+    .pagination-numbers {
+        order: 3;
+        flex: 1 1 0;
+        min-width: 0;
+        flex-wrap: nowrap;
+        justify-content: flex-start;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+        /* auto margins center the numbers but still let them scroll from the first one */
+        .pagination-numbers > :first-child {
+            margin-left: auto;
+        }
+
+        .pagination-numbers > :last-child {
+            margin-right: auto;
+        }
+
+    .pagination-number {
+        flex: 0 0 auto;
+    }
+
+    .pagination-wrapper > .pagination-btn:not(:first-child) {
+        order: 4;
     }
 }
 
@@ -312,15 +345,14 @@
     outline: none;
 }
 
-.page-size-select:hover {
+.page-size-select:hover,
+.page-size-select:focus {
     border-color: var(--accent);
     background: rgba(110, 231, 247, 0.08);
 }
 
 .page-size-select:focus {
-    border-color: var(--accent);
     box-shadow: 0 0 0 3px rgba(110, 231, 247, 0.1);
-    background: rgba(110, 231, 247, 0.08);
 }
 
 /* Page Number Buttons */
@@ -358,7 +390,7 @@
 
 .pagination-number.active {
     background: var(--accent);
-    color: var(--bg-primary);
+    color: var(--bg-base);
     border-color: var(--accent);
     font-weight: 700;
 }
@@ -372,10 +404,13 @@
         gap: 12px;
     }
 
-    .pagination-btn,
-    .pagination-number {
+    .pagination-btn {
         font-size: 12px;
         padding: 8px 12px;
+    }
+
+    .pagination-number {
+        font-size: 12px;
     }
 
     .pagination-numbers {
@@ -385,5 +420,12 @@
     .pagination-number {
         min-width: 32px;
         height: 32px;
+    }
+}
+
+@media (max-width: 480px) {
+    .pagination-wrapper {
+        padding: 14px 12px;
+        gap: 10px;
     }
 }
