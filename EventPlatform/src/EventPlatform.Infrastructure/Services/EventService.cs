@@ -26,6 +26,7 @@ namespace EventPlatform.Infrastructure.Services
         private readonly INotificationService _notifications;
         private readonly IRealtimePublisher _realtime;
 
+        /// <summary>Initializes event operations with persistence, notifications, and realtime publishing.</summary>
         public EventService(AppDbContext db, INotificationService notifications, IRealtimePublisher realtime)
         {
             _db = db;
@@ -33,7 +34,7 @@ namespace EventPlatform.Infrastructure.Services
             _realtime = realtime;
         }
 
-        // ── Get all events (paged) ────────────────────────────────
+        /// <summary>Returns a filtered, paged event list with registration and session counts.</summary>
         public async Task<PagedResultDto<EventResponseDto>> GetAllAsync(
             int page, int pageSize, Guid? currentUserId, string? status, string? searchKey)
         {
@@ -59,8 +60,7 @@ namespace EventPlatform.Infrastructure.Services
                 })
                 .ToListAsync();
 
-            // get registered event IDs for current user
-            // which of THIS page's events the current user is registered for
+            // Resolve registration flags only for events on this page.
             HashSet<Guid> registeredIds = new();
             if (currentUserId.HasValue)
             {
@@ -84,8 +84,7 @@ namespace EventPlatform.Infrastructure.Services
             };
         }
 
-        // ── Get attendee's registered events (paged) ──────────────
-
+        /// <summary>Returns the current user's registered events with paging and optional filters.</summary>
         public async Task<PagedResultDto<EventResponseDto>> GetAttendeeRegisteredEventsAsync(
             int page, int pageSize, Guid userId, string? status, string? searchKey)
         {
@@ -95,7 +94,7 @@ namespace EventPlatform.Infrastructure.Services
             var query = _db.Events.AsNoTracking()
                 .Where(e => e.Registrations.Any(r => r.UserId == userId));
 
-            var total = await query.CountAsync();      // all the user's registered events, before tab and search
+            var total = await query.CountAsync();
 
             if (total == 0)
             {
@@ -137,24 +136,10 @@ namespace EventPlatform.Infrastructure.Services
             };
         }
 
-        // ── Get all event summaries (public) ───────────────────────
-        //public async Task<List<EventSummaryDto>> GetAllSummariesAsync()
-        //{
-        //    var events = await _db.Events
-        //        .AsNoTracking()
-        //        .Select(e => new EventSummaryDto
-        //        {
-        //            Id = e.Id,
-        //            Title = e.Title
-        //        })
-        //        .ToListAsync();
-        //    return events;
-        //}
-
-        // ── Get single event ──────────────────────────────────────
+        /// <summary>Returns an event with counts and the requesting user's registration state.</summary>
         public async Task<EventResponseDto> GetByIdAsync(Guid id, Guid? currentUserId)
         {
-            var uid = currentUserId ?? Guid.Empty;     // Guid.Empty never matches a real user
+            var uid = currentUserId ?? Guid.Empty;
 
             var row = await _db.Events.AsNoTracking()
                 .Where(e => e.Id == id)
@@ -171,7 +156,7 @@ namespace EventPlatform.Infrastructure.Services
             return MapToDto(row.Event, row.IsRegistered, row.SessionCount, row.RegistrationCount);
         }
 
-        // ── Create event (Admin) ──────────────────────────────────
+        /// <summary>Validates and creates an event on behalf of an administrator.</summary>
         public async Task<EventResponseDto> CreateAsync(CreateEventDto dto, Guid adminId)
         {
 
@@ -199,7 +184,7 @@ namespace EventPlatform.Infrastructure.Services
             return MapToDto(ev, false);
         }
 
-        // ── Update event (Admin) ──────────────────────────────────
+        /// <summary>Updates an event while enforcing restrictions based on its current status.</summary>
         public async Task<EventResponseDto> UpdateAsync(Guid id, UpdateEventDto dto, Guid adminId)
         {
             var ev = await _db.Events
@@ -214,8 +199,6 @@ namespace EventPlatform.Infrastructure.Services
 
             ValidateEventFields(dto.Title, dto.Description, dto.Location, dto.StartDate, dto.EndDate);
 
-            // ---- Status-gated field restrictions ----
-
             bool locked = eventStatus is "live" or "past";
             bool isUpcoming = eventStatus == "upcoming";
 
@@ -229,9 +212,6 @@ namespace EventPlatform.Infrastructure.Services
 
             if (eventStatus == "past" && dto.Title.Trim() != ev.Title)
                 throw new InvalidOperationException("Cannot change the title after the event has ended.");
-
-            //if(isUpcoming && ev.EndDate > dto.EndDate)
-            //    throw new InvalidOperationException("End date cannot be earlier than the original end date.");
 
             if(isUpcoming && dto.StartDate <= DateTime.UtcNow)
                 throw new InvalidOperationException("Start date cannot be in the past.");
@@ -260,19 +240,17 @@ namespace EventPlatform.Infrastructure.Services
                         .Where(s => conflictingSessions.Select(c => c.Id).Contains(s.Id))
                         .ToListAsync())
                     {
-                        s.Status = SessionStatus.Cancelled; // adjust to your actual status mechanism
+                        s.Status = SessionStatus.Cancelled;
                         cancelledSessions.Add((s.Id, s.Title));
                     }
                 }
             }
             var detailsChanged = dto.StartDate != ev.StartDate || dto.EndDate != ev.EndDate || dto.Location != ev.Location;
-            // ---- Apply only what's allowed ----
-
             if (eventStatus != "past")
                 ev.Title = dto.Title.Trim();
 
-            ev.Description = dto.Description;   // always editable
-            ev.BannerUrl = dto.BannerUrl;        // always editable
+            ev.Description = dto.Description;
+            ev.BannerUrl = dto.BannerUrl;
 
             if (!locked)
             {
@@ -282,21 +260,19 @@ namespace EventPlatform.Infrastructure.Services
             }
             ev.LastModified = DateTime.UtcNow;
             await _db.SaveChangesAsync();
-            // sessions cancelled by the date change: tell the people who had them in their agenda
             foreach (var cs in cancelledSessions)
                 await _notifications.NotifySessionAgendaUsersAsync(cs.Id, ev.Id,
                     NotificationTypes.SessionCancelled, $"Session \"{cs.Title}\" has been cancelled.");
 
             foreach (var cs in cancelledSessions)
                 await _realtime.PushSessionsChangedAsync(ev.Id, cs.Id, "upcoming", "cancelled");
-            // if the event's dates or location changed, notify all registrants
             if (detailsChanged)
                 await _notifications.NotifyEventRegistrantsAsync(ev.Id,
                     NotificationTypes.EventUpdated, $"Event \"{ev.Title}\" has new dates or location.");
             return MapToDto(ev, false, await _db.Sessions.CountAsync(s => s.EventId == id),await RegistrationCountAsync(id));
         }
 
-        // ── Delete event — FULL CASCADE SOFT DELETE (Admin) ──────────────────────────────────
+        /// <summary>Soft-deletes an upcoming event, its registrations, and its sessions.</summary>
         public async Task DeleteAsync(Guid id)
         {
             var ev = await _db.Events
@@ -316,18 +292,14 @@ namespace EventPlatform.Infrastructure.Services
                     $"Cannot delete an event that is {eventStatus}.");
 
             var registrantIds = ev.Registrations.Select(r => r.UserId).Distinct().ToList();
-            // Mark the event itself
             ev.IsDeleted = true;
 
-            // Mark all registrations for this event
             foreach (var registration in ev.Registrations)
             {
                 registration.IsDeleted = true;
                 registration.LastModified = DateTime.UtcNow;
             }
 
-            // Cascade each session using the SHARED helper —
-            // the exact same logic SessionService.DeleteAsync uses
             foreach (var session in ev.Sessions)
                 SessionCascadeHelper.MarkSessionDeleted(session);
             ev.LastModified = DateTime.UtcNow;
@@ -336,7 +308,7 @@ namespace EventPlatform.Infrastructure.Services
                 NotificationTypes.EventCancelled, $"Event \"{ev.Title}\" has been cancelled.");
         }
 
-        // ── Register attendee to event ────────────────────────────
+        /// <summary>Registers a user for an event or restores a previously removed registration.</summary>
         public async Task<EventRegistrationResponseDto> RegisterAsync(Guid eventId, Guid userId)
         {
             var ev = await _db.Events.AsNoTracking()
@@ -352,7 +324,6 @@ namespace EventPlatform.Infrastructure.Services
                 .IgnoreQueryFilters()
                 .FirstOrDefaultAsync(r => r.UserId == userId && r.EventId == eventId);
 
-            // Already registered (for example from another tab): success, so the UI converges
             if (existing is { IsDeleted: false })
                 return new EventRegistrationResponseDto("You are already registered for this event.", await RegistrationCountAsync(eventId));
 
@@ -371,13 +342,13 @@ namespace EventPlatform.Infrastructure.Services
             return new EventRegistrationResponseDto("Successfully registered for event.", await RegistrationCountAsync(eventId));
         }
 
-        // ── Unregister attendee from event ────────────────────────
+        /// <summary>Soft-deletes a user's registration and saved sessions for the event.</summary>
         public async Task<EventRegistrationResponseDto> UnregisterAsync(Guid eventId, Guid userId)
         {
             var reg = await _db.Registrations
                 .FirstOrDefaultAsync(r => r.UserId == userId && r.EventId == eventId);
 
-            if (reg != null)                      // already unregistered elsewhere: still a success
+            if (reg != null)
             {
                 var agenda = await _db.AgendaItems
                     .Where(a => a.UserId == userId && a.Session.EventId == eventId).ToListAsync();
@@ -401,6 +372,7 @@ namespace EventPlatform.Infrastructure.Services
             return new EventRegistrationResponseDto("Successfully unregistered from event.", await RegistrationCountAsync(eventId));
         }
 
+        /// <summary>Finds the page containing an event within its status and search results.</summary>
         public async Task<EventLocateDto?> LocateEventsAsync(Guid eventId, string status, int pageSize, string searchKey)
         {
             pageSize = Math.Clamp(pageSize, 1, 50);
@@ -417,24 +389,14 @@ namespace EventPlatform.Infrastructure.Services
             var query = ApplyEventFilters(_db.Events.AsNoTracking(), status, searchKey);
             var matchesSearch = await query.AnyAsync(e => e.Id == eventId);
 
-            // position within the search results if it matches, otherwise within the whole tab
+            // If search hides the event, locate it within its status tab instead.
             if (!matchesSearch)
             {
                 query = ApplyEventFilters(_db.Events.AsNoTracking(), status, null);
-                // The search text hides it. Is it at least in this tab?
                 if (!await query.AnyAsync(e => e.Id == eventId))
-                    return null;                              // not in this tab either: nothing to locate (same as before)
+                    return null;
             }
 
-            //query = query.OrderBy(e => e.StartDate).ThenBy(e => e.Title);
-            //var countBefore = await query
-            //    .Where(e =>
-            //        e.StartDate < target.StartDate ||
-            //        (e.StartDate == target.StartDate &&
-            //         string.Compare(e.Title, target.Title) < 0))
-            //    .CountAsync();
-            // events that sort strictly before the target on (StartDate, Title, CreatedAt)
-            // events that sort strictly before the target, in the same order as the list
             var countBefore = await query.CountAsync(e =>
                 e.StartDate < target.StartDate ||
                 (e.StartDate == target.StartDate && string.Compare(e.Title, target.Title) < 0) ||
@@ -451,20 +413,20 @@ namespace EventPlatform.Infrastructure.Services
             };
         }
 
+        /// <summary>Returns aggregate counts for events, sessions, and speakers.</summary>
         public async Task<AdminActivityCountDto> GetSummaryAsync()
         {
-            // one DbContext can't run queries in parallel, so these run one after another
             var events = await _db.Events.CountAsync();
             var sessions = await _db.Sessions.CountAsync();
             var speakers = await _db.Speakers.CountAsync();
             return new AdminActivityCountDto(events, sessions, speakers);
         }
 
-        // Same expression GetByEventAsync uses for attendees, so the numbers agree
+        /// <summary>Counts distinct registered users for the event.</summary>
         private Task<int> RegistrationCountAsync(Guid eventId) =>
             _db.Registrations.Where(r => r.EventId == eventId).Select(r => r.UserId).Distinct().CountAsync();
 
-        // ── Mapping helper ────────────────────────────────────────
+        /// <summary>Maps an event and its computed counts to the API response shape.</summary>
         private static EventResponseDto MapToDto(Event ev, bool isRegistered, int? sessionCount = null, int? registrationCount = null) => new()
         {
             Id = ev.Id,
@@ -482,22 +444,21 @@ namespace EventPlatform.Infrastructure.Services
             IsRegistered = isRegistered
         };
 
+        /// <summary>Derives an event's current status from its UTC dates.</summary>
         private static EventStatus GetDynamicStatus(Event ev)
         {
             var now = DateTime.UtcNow;
 
-            // Event hasn't started yet
             if (now < ev.StartDate)
                 return EventStatus.Upcoming;
 
-            // Event is currently running
             if (now >= ev.StartDate && now <= ev.EndDate)
                 return EventStatus.Live;
 
-            // Event has finished
             return EventStatus.Completed;
         }
 
+        /// <summary>Applies status and case-insensitive text filters to an event query.</summary>
         private static IQueryable<Event> ApplyEventFilters(IQueryable<Event> query, string? status, string? searchKey)
         {
             if (!string.IsNullOrEmpty(status))
@@ -518,6 +479,7 @@ namespace EventPlatform.Infrastructure.Services
             return query;
         }
 
+        /// <summary>Validates required event fields and date ordering.</summary>
         private static void ValidateEventFields(string? title, string? description, string? location, DateTime startDate, DateTime endDate)
         {
             var missing = new List<string>();
@@ -535,9 +497,10 @@ namespace EventPlatform.Infrastructure.Services
                 throw new ArgumentException("End date must be after start date.");
         }
 
+        /// <summary>Orders events by start date, title, then creation time.</summary>
         private static IOrderedQueryable<Event> OrderEvents(IQueryable<Event> q) =>
             q.OrderBy(e => e.StartDate)
              .ThenBy(e => e.Title)
-             .ThenBy(e => e.CreatedAt);     // same date and title: oldest first
+             .ThenBy(e => e.CreatedAt);
     }
 }

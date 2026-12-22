@@ -45,14 +45,6 @@ namespace EventPlatform.API.Controllers
             catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
         }
 
-        /// <summary>Get all event summaries (public)</summary>
-        //[HttpGet("getallsummaries")]
-        //public async Task<IActionResult> GetAllSummariesAsync()
-        //{
-        //    var result = await _eventService.GetAllSummariesAsync();
-        //    return Ok(result);
-        //} 
-
         /// <summary>Get event by ID (public)</summary>
         [HttpGet("{id:guid}")]
         public async Task<IActionResult> GetById(Guid id)
@@ -154,6 +146,7 @@ namespace EventPlatform.API.Controllers
             return Ok(result);
         }
 
+        /// <summary>Gets summary activity counts for the administrator dashboard.</summary>
         [HttpGet("activity-counts")]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> GetSummary() => Ok(await _eventService.GetSummaryAsync());

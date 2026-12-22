@@ -26,6 +26,7 @@ namespace EventPlatform.API.Controllers
             return Ok(result);
         }
 
+        /// <summary>Gets paged sessions assigned to the authenticated speaker.</summary>
         [Authorize(Roles = "Speaker")]
         [HttpGet("my-sessions")]
         public async Task<IActionResult> GetMySessions(

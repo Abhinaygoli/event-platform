@@ -3,6 +3,7 @@ let currentMySessionsPage = 1;
 let currentMySessionsStatus = '';
 let currentMySessionsPageSize = 10;
 const display = document.getElementById('profile-display');
+// Fetch the current speaker profile and show the profile-creation prompt if none exists.
 async function loadSpeakerProfile() {
     try {
         speakerProfile = await apiFetch('/api/speakers/me');
@@ -23,6 +24,7 @@ async function loadSpeakerProfile() {
 }
 
 
+// Validate and save the profile form, then refresh the displayed speaker details.
 async function handleSaveProfile(e) {
     e.preventDefault();
     const btn = document.getElementById('save-profile-btn');
@@ -80,6 +82,7 @@ async function handleSaveProfile(e) {
 }
 
 
+// Load the speaker's sessions for the requested status and page, including pagination.
 async function loadMySessions(status, page, pageSize) {
     // if (!speakerProfile) { await loadSpeakerProfile(); }
     const container = document.getElementById('speaker-sessions-list');
@@ -100,10 +103,12 @@ async function loadMySessions(status, page, pageSize) {
         renderSessions(data.items, data.totalCount, data.attendeeCount, container, data.isRegistered);
         const urlDriven = typeof goToSessionsPage === 'function';
         renderPagination(data, 'speaker-sessions-pagination',
+            // Use dashboard URL state when available; otherwise load this list directly.
             (p) => urlDriven ? goToSessionsPage(p) : loadMySessions(status, p, pageSize), {
             showPageSizeSelector: true,
             showItemCount: true,
             pageSizes: [5, 10, 15, 20],
+            // Apply the new page size through URL state or the direct loader.
             onPageSizeChange: (newSize) => urlDriven ? setSessionsPageSize(newSize) : loadMySessions(status, 1, newSize)
         });
     } catch (err) {
@@ -111,6 +116,7 @@ async function loadMySessions(status, page, pageSize) {
     }
 }
 
+// Render profile details and populate the edit form with the saved values.
 function loadSpeakerData(display, speakerProfile) {
     display.innerHTML = `
             <div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap">

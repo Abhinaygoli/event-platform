@@ -1,4 +1,5 @@
-﻿const NotificationBell = (() => {
+﻿// Encapsulate notification loading, rendering, and bell interactions.
+const NotificationBell = (() => {
     const PAGE = 20;
     // Where a Welcome notification takes you. Change this to your attendee landing page.
     const DASHBOARD_URL = '/attendee/agenda';
@@ -6,6 +7,7 @@
     let items = [], unread = 0, hasMore = false, loadingMore = false;
     let root, bellBtn, badge, list, readAllBtn, unreadAllBtn, deleteAllBtn, confirmTimer = null;
 
+    // Wrap an SVG path fragment in the shared notification icon markup.
     const svg = p => `<svg viewBox="0 0 24 24" fill="yellow" stroke="yellow" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
     const ICON_BELL = svg('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>');
     const ICON_CHECK = svg('<path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor"/>');                                      // mark as read
@@ -16,9 +18,11 @@
         '<path d="M19 6l-1 14H6L5 6" fill="none" stroke="currentColor"/>' +
         '<path d="M10 11v6M14 11v6" fill="none" stroke="currentColor"/>');
 
+    // Escape notification text before inserting it into HTML.
     const esc = s => String(s ?? '').replace(/[&<>"']/g,
         c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+    // Format an ISO timestamp as a compact relative age.
     function timeAgo(iso) {
         const m = Math.floor((Date.now() - new Date(iso)) / 60000);
         if (m < 1) return 'just now';
@@ -27,6 +31,7 @@
         return h < 24 ? `${h}h ago` : `${Math.floor(h / 24)}d ago`;
     }
 
+    // Render notification rows, unread controls, and the current scroll position.
     function render() {
         const top = list.scrollTop;                          // keep scroll position across re-renders
         badge.textContent = unread > 99 ? '99+' : unread;
@@ -71,6 +76,7 @@
     }
 
     // First page (also used to re-sync after a reconnect)
+    // Fetch the initial notification page and unread total from the API.
     async function load() {
         const data = await apiFetch(`/api/notifications?skip=0&take=${PAGE}`);
         items = data.items; unread = data.unreadCount; hasMore = data.hasMore;
@@ -78,6 +84,7 @@
     }
 
     // Next page, triggered by scrolling near the bottom of the list
+    // Append the next server page while avoiding duplicates from realtime pushes.
     async function loadMore() {
         if (loadingMore || !hasMore) return;
         loadingMore = true; render();
@@ -95,6 +102,7 @@
     }
 
     // One item: optimistic update, rolled back if the request fails
+    // Optimistically change one notification's read state and restore on failure.
     async function setRead(id, read) {
         const n = items.find(x => x.id === id);
         if (!n || n.isRead === read) return;
@@ -111,6 +119,7 @@
     }
 
     // Every notification, including ones not loaded yet
+    // Update read state for all notifications, restoring visible state if the API call fails.
     async function setAll(read) {
         if (!items.length) return;
         disarmDeleteAll();
@@ -134,6 +143,7 @@
     }
 
     // One item: removed straight away, put back in the same place if the request fails
+    // Optimistically delete one notification, restoring it if deletion fails.
     async function deleteOne(id) {
         const index = items.findIndex(x => x.id === id);
         if (index < 0) return;
@@ -154,6 +164,7 @@
     }
 
     // Every notification, including ones not loaded yet
+    // Delete all notifications and restore the prior list if the request fails.
     async function deleteAll() {
         if (!items.length) return;
         const prev = items, prevUnread = unread, prevMore = hasMore;
@@ -169,6 +180,7 @@
     }
 
     // "Delete all" needs a second click to confirm; it resets itself after a few seconds
+    // Reset the delete-all confirmation state and its timeout.
     function disarmDeleteAll() {
         clearTimeout(confirmTimer);
         confirmTimer = null;
@@ -177,6 +189,7 @@
         deleteAllBtn.textContent = 'Delete all';
     }
 
+    // Build the notification bell, connect user interactions, and load current notifications.
     function init(containerId = 'notif-bell') {
         if (!['Attendee', 'Speaker'].includes(Auth.getRole())) { return; }
         root = document.getElementById(containerId);
@@ -204,6 +217,7 @@
         deleteAllBtn = root.querySelector('.notif-deleteall');
         const panel = root.querySelector('.notif-panel');
 
+        // Open or close the panel and reset transient confirmation state when closing.
         const setOpen = open => {
             panel.hidden = !open;
             bellBtn.setAttribute('aria-expanded', String(open));

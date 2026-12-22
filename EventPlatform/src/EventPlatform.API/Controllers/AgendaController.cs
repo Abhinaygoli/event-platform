@@ -18,18 +18,18 @@ namespace EventPlatform.API.Controllers
         public async Task<IActionResult> GetMyAgenda([FromQuery] DateTimeOffset from, [FromQuery] DateTimeOffset to, [FromQuery] Guid? eventId)
         {
             var userId = User.GetUserId();
-            //if (to <= from || to - from > TimeSpan.FromDays(2))
-            //    return BadRequest("Invalid date range.");
             if (to <= from)
                 return BadRequest("Invalid date range.");
             return Ok(await _agendaService.GetMyAgendaAsync(userId, from.UtcDateTime, to.UtcDateTime, eventId));
         }
 
-        [HttpGet("days")]  // which days have sessions: /api/agenda/days?tzOffset=330&eventId=...
+        /// <summary>Gets the dates with agenda items, adjusted for the requested timezone offset.</summary>
+        [HttpGet("days")]
         public async Task<IActionResult> GetMyAgendaDays([FromQuery] int tzOffset = 0, [FromQuery] Guid? eventId = null)
             => Ok(await _agendaService.GetAgendaDaysAsync(User.GetUserId(), Math.Clamp(tzOffset, -840, 840), eventId));
 
-        [HttpGet("events")]  // dropdown options
+        /// <summary>Gets the events represented in the attendee's agenda.</summary>
+        [HttpGet("events")]
         public async Task<IActionResult> GetMyAgendaEvents()
             => Ok(await _agendaService.GetAgendaEventsAsync(User.GetUserId()));
 
@@ -58,6 +58,7 @@ namespace EventPlatform.API.Controllers
             catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
         }
 
+        /// <summary>Gets activity totals for the authenticated attendee.</summary>
         [HttpGet("my-activity-counts")]
         public async Task<IActionResult> GetMyActivityCounts(CancellationToken ct)
         {

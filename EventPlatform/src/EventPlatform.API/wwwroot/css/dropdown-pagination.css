@@ -76,6 +76,7 @@
 }
 
 .dropdown-menu {
+    /* Position the options overlay directly beneath its trigger without shifting content. */
     position: absolute;
     top: 100%;
     left: 0;

@@ -9,7 +9,7 @@ namespace EventPlatform.Infrastructure.Helpers
 {
     public static class SessionTabs
     {
-        // the tab a session currently appears under on the event page
+        /// <summary>Maps a session's current status to its event-page tab key.</summary>
         public static string Of(SessionStatus stored, DateTime start, DateTime end) =>
             SessionStatusRules.Compute(stored, start, end) switch
             {

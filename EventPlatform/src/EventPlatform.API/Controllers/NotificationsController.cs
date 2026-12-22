@@ -15,12 +15,13 @@ namespace EventPlatform.API.Controllers
         private readonly INotificationService _notifications;
         public NotificationsController(INotificationService notifications) => _notifications = notifications;
 
+        /// <summary>Gets a page of the user's notifications with its unread count.</summary>
         [HttpGet]
         [HttpGet]
         public async Task<IActionResult> GetMine([FromQuery] int skip = 0, [FromQuery] int take = 20)
         {
             skip = Math.Max(0, skip);
-            take = Math.Clamp(take, 1, 50);          // never let a client ask for everything
+            take = Math.Clamp(take, 1, 50);
             var userId = User.GetUserId();
             var page = await _notifications.GetMyAsync(userId, skip, take);
             return Ok(new
@@ -31,10 +32,12 @@ namespace EventPlatform.API.Controllers
             });
         }
 
+        /// <summary>Gets the number of unread notifications for the current user.</summary>
         [HttpGet("unread-count")]
         public async Task<IActionResult> UnreadCount() =>
             Ok(new { unreadCount = await _notifications.GetUnreadCountAsync(User.GetUserId()) });
 
+        /// <summary>Marks a notification as read.</summary>
         [HttpPatch("{id:guid}/read")]
         public async Task<IActionResult> MarkRead(Guid id)
         {
@@ -42,6 +45,7 @@ namespace EventPlatform.API.Controllers
             return NoContent();
         }
 
+        /// <summary>Marks all notifications as read.</summary>
         [HttpPatch("read-all")]
         public async Task<IActionResult> MarkAllRead()
         {
@@ -49,6 +53,7 @@ namespace EventPlatform.API.Controllers
             return NoContent();
         }
 
+        /// <summary>Marks a notification as unread.</summary>
         [HttpPatch("{id:guid}/unread")]
         public async Task<IActionResult> MarkUnread(Guid id)
         {
@@ -56,12 +61,14 @@ namespace EventPlatform.API.Controllers
             return NoContent();
         }
 
+        /// <summary>Marks all notifications as unread.</summary>
         [HttpPatch("unread-all")]
         public async Task<IActionResult> MarkAllUnread()
         {
             await _notifications.MarkAllUnreadAsync(User.GetUserId());
             return NoContent();
         }
+        /// <summary>Deletes a notification belonging to the current user.</summary>
         [HttpDelete("{id:guid}")]
         public async Task<IActionResult> Delete(Guid id) 
         {
@@ -69,6 +76,7 @@ namespace EventPlatform.API.Controllers
             return NoContent(); 
         }
 
+        /// <summary>Deletes all notifications belonging to the current user.</summary>
         [HttpDelete]
         public async Task<IActionResult> DeleteAll() 
         { 
@@ -76,8 +84,9 @@ namespace EventPlatform.API.Controllers
             return NoContent(); 
         }
 
+        /// <summary>Sends an announcement to attendees registered for an event.</summary>
         [HttpPost("{eventId:guid}/announcements")]
-        [Authorize(Roles = "Admin")]       // same attribute your other admin endpoints use
+        [Authorize(Roles = "Admin")]
         public async Task<IActionResult> Announce(Guid eventId, [FromBody] AnnouncementDto dto)
         {
             var sent = await _notifications.SendEventAnnouncementAsync(eventId, dto.Message);

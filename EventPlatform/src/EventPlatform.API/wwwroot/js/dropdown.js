@@ -1,4 +1,5 @@
 class CustomDropdown {
+    // Bind this dropdown to a native select and apply its display options.
     constructor(selectElementId, options = {}) {
         this.selectElement = document.getElementById(selectElementId);
         if (!this.selectElement) return;
@@ -16,6 +17,7 @@ class CustomDropdown {
         this.init();
     }
 
+    // Build the custom control and connect it to the native select element.
     init() {
         // Hide original select
         this.selectElement.style.display = 'none';
@@ -76,6 +78,7 @@ class CustomDropdown {
         this.render();
     }
 
+    // Read the native options and refresh the custom dropdown display.
     render() {
         // Extract options from original select
         const options = Array.from(this.selectElement.options).map(opt => ({
@@ -89,6 +92,7 @@ class CustomDropdown {
         this.renderOptions(options);
     }
 
+    // Render the visible option list and attach selection handlers.
     renderOptions(optionsToRender) {
         this.optionsContainer.innerHTML = optionsToRender.length
             ? optionsToRender.map(opt => `
@@ -107,6 +111,7 @@ class CustomDropdown {
         });
     }
 
+    // Filter native options by label and redraw the option list.
     filter(query) {
         const filtered = Array.from(this.selectElement.options)
             .map(opt => ({ value: opt.value, label: opt.text, disabled: opt.disabled }))
@@ -116,6 +121,7 @@ class CustomDropdown {
         this.renderOptions(filtered);
     }
 
+    // Apply a selected value to the native select and dispatch its change event.
     select(value, label) {
         this.selectElement.value = value;
         this.updateTrigger();
@@ -125,6 +131,7 @@ class CustomDropdown {
         this.selectElement.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
+    // Synchronize the trigger label and optional clear button with the selection.
     updateTrigger() {
         const selected = this.selectElement.selectedOptions[0];
         if (!selected || selected.value === '') {
@@ -142,10 +149,12 @@ class CustomDropdown {
         }
     }
 
+    // Toggle the dropdown menu between its open and closed states.
     toggle() {
         this.isOpen ? this.close() : this.open();
     }
 
+    // Open the menu and focus/reset the optional search field.
     open() {
         this.isOpen = true;
         this.menu.classList.add('open');
@@ -157,13 +166,14 @@ class CustomDropdown {
         }
     }
 
+    // Close the menu and update the trigger's accessibility state.
     close() {
         this.isOpen = false;
         this.menu.classList.remove('open');
         this.trigger.setAttribute('aria-expanded', 'false');
     }
 
-    // Allow external value setting
+    // Allow external callers to set a value that exists in the native select.
     setValue(value) {
         const option = this.selectElement.querySelector(`option[value="${value}"]`);
         if (option) {
@@ -174,7 +184,7 @@ class CustomDropdown {
     }
 }
 
-// Helper function to initialize dropdown
+// Construct and initialize a custom dropdown for the given select element.
 function initDropdown(selectId, options = {}) {
     return new CustomDropdown(selectId, options);
 }

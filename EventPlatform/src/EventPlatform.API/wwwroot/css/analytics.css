@@ -25,6 +25,7 @@
 }
 
 .analytics-grid {
+    /* The registration chart spans both columns; the smaller charts share the second row. */
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;

@@ -1,10 +1,12 @@
-﻿function convertLocalToUTC(dateTimeLocal) {
+﻿// Convert a local datetime-input value to an ISO UTC timestamp.
+function convertLocalToUTC(dateTimeLocal) {
     if (!dateTimeLocal)
         return null;
     const localDate = new Date(dateTimeLocal);
     return localDate.toISOString();
 }
 
+// Activate the requested event or session tab on the matching page.
 function applyAdminActiveEventTab(page, activeTab) {
     if (page == 'admin-event-tab') {
         document.querySelectorAll('.admin-event-tab').forEach(tab => {
@@ -17,11 +19,11 @@ function applyAdminActiveEventTab(page, activeTab) {
     }
 }
 
+// Derive the upcoming, live, or past category from an event's dates.
 function getActiveTabByDates(startTime, endTime) {
     const now = new Date();
     const start = new Date(startTime);
     const end = new Date(endTime);
-    //Here write a code we need to get the status based on dates.
     if (now >= start & now <= end) {
         return "live"
     } else if (now <= start) {
@@ -31,6 +33,7 @@ function getActiveTabByDates(startTime, endTime) {
     }
 }
 
+// Return the active tab's data value, or null when no tab is selected.
 function getActiveTab(containerClass, tabClass) {
     const activeTab = document.querySelector(
         `.${containerClass} .${tabClass}.active`
@@ -38,10 +41,13 @@ function getActiveTab(containerClass, tabClass) {
     return activeTab?.dataset.tab ?? null;
 }
 
+// Truncate a string to the specified length and append an ellipsis if needed.
 function truncate(str, len) {
     return str.length > len ? str.slice(0, len) + '…' : str;
 }
+// Show a modal by adding its open-state class.
 function openModal(id) { document.getElementById(id)?.classList.add('open'); }
+// Hide a modal and reset the associated session-status selector when applicable.
 function closeModal(id) {
     if (id === 'edit-session-dates-modal') {
         const eventId = document.getElementById('dates-event-id').value;
@@ -54,12 +60,14 @@ function closeModal(id) {
     document.getElementById(id)?.classList.remove('open');
 }
 
+// Format a date using the application's Indian locale.
 function formatDate(dateStr) {
     return new Date(dateStr).toLocaleDateString('en-IN', {
         day: 'numeric', month: 'short', year: 'numeric'
     });
 }
 
+// Format a timestamp as a localized date and time.
 function formatDateTime(dateStr) {
     return new Date(dateStr).toLocaleString('en-IN', {
         day: '2-digit',
@@ -71,6 +79,7 @@ function formatDateTime(dateStr) {
 }
 
 // ── Utilities ─────────────────────────────────────────────────
+// Convert an ISO timestamp into the local datetime-input format.
 function toLocalDatetimeInput(isoString) {
     if (!isoString) return '';
     const d = new Date(isoString);
@@ -81,15 +90,19 @@ function toLocalDatetimeInput(isoString) {
         String(d.getMinutes()).padStart(2, '0');
 }
 
+// Format a timestamp as a localized time.
 function formatTime(dateStr) {
     return new Date(dateStr).toLocaleTimeString('en-IN', {
         hour: '2-digit', minute: '2-digit'
     });
 }
 
-const dayKey = d => new Date(d).toLocaleDateString('en-CA'); // yyyy-mm-dd (local)
+// Return a date's local calendar day as yyyy-mm-dd.
+const dayKey = d => new Date(d).toLocaleDateString('en-CA');
+// Parse a yyyy-mm-dd day key as local midnight.
 const dayToDate = key => new Date(key + 'T00:00:00');
 
+// Derive the attendee-facing session status, with cancellation taking precedence.
 function getSessionStatus(item, now = new Date()) {
     if (item.status === 'Cancelled') return { key: 'cancelled', label: 'Cancelled' };  // same override as the server
     const s = new Date(item.startTime), e = new Date(item.endTime);
@@ -98,7 +111,7 @@ function getSessionStatus(item, now = new Date()) {
     return { key: 'completed', label: 'Completed' };
 }
 
-// Today if it has sessions, otherwise the nearest day (ties prefer the future)
+// Choose today when available, otherwise the nearest day (preferring future days on ties).
 function pickDefaultDay(days) {
     const today = new Date(); today.setHours(0, 0, 0, 0);
     let best = days[0], bestScore = Infinity;
@@ -110,12 +123,14 @@ function pickDefaultDay(days) {
     return best;
 }
 
+// Return a relative label for today, tomorrow, or yesterday when applicable.
 function dayBadge(key) {
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const diff = Math.round((dayToDate(key) - today) / 86400000);
     return diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : diff === -1 ? 'Yesterday' : '';
 }
 
+// Scroll the active agenda tab into the center of its horizontal strip.
 function centerActiveTab(smooth) {
     const strip = document.querySelector('#agenda-list .agenda-tabs');
     const tab = strip?.querySelector('.agenda-tab.active');
@@ -137,7 +152,7 @@ function centerActiveTab(smooth) {
  *
  * The notification bell stays where it is (outside the wrapper), so it is always visible in the header.
  *
- * Include once per page, after common.js:  <script src="/js/mobile-nav.js"></script>
+ * Runs on pages containing the navigation or sidebar markup.
  */
 (function () {
     'use strict';
@@ -166,6 +181,7 @@ function centerActiveTab(smooth) {
 
     // root     = element that gets the .is-open class (nav or sidebar)
     // menuHost = element whose children are collapsed (.nav-links, or the sidebar itself)
+    // Build the mobile menu wrapper, toggle button, and dismissal handlers.
     function setup(root, menuHost, className, isKept) {
         if (root.querySelector(':scope > .menu-toggle')) return;   // already wired
 
@@ -182,14 +198,17 @@ function centerActiveTab(smooth) {
         if (root === menuHost) root.insertBefore(btn, menu);
         else root.appendChild(btn);
 
+        // Check whether the root currently has the open-state class.
         const isOpen = function () { return root.classList.contains('is-open'); };
 
+        // Set the menu's visual state and matching accessibility attributes.
         const setOpen = function (open) {
             root.classList.toggle('is-open', open);
             btn.setAttribute('aria-expanded', String(open));
             btn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
         };
 
+        // Toggle the menu without letting the click count as an outside click.
         btn.addEventListener('click', function (e) {
             e.stopPropagation();
             setOpen(!isOpen());
@@ -205,12 +224,14 @@ function centerActiveTab(smooth) {
         document.addEventListener('click', function (e) {
             if (isOpen() && !root.contains(e.target)) setOpen(false);
         });
+        // Close the menu and restore focus when Escape is pressed.
         document.addEventListener('keydown', function (e) {
             if (e.key === 'Escape' && isOpen()) { setOpen(false); btn.focus(); }
         });
         MOBILE.addEventListener('change', function () { setOpen(false); });
     }
 
+    // Initialize mobile menus for navigation bars and dashboard sidebars.
     document.addEventListener('DOMContentLoaded', function () {
         document.querySelectorAll('nav.nav').forEach(function (nav) {
             const links = nav.querySelector(':scope > .nav-links');

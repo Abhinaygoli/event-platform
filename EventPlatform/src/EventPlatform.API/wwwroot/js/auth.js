@@ -13,6 +13,7 @@ let _authChangeHandled = false;  // the page is about to reload or redirect: don
 const AUTH_ENDPOINTS = ['/api/auth/login', '/api/auth/register', '/api/auth/refresh'];
 // ── Token helpers ─────────────────────────────────────────────
 const Auth = {
+    // Persist access-token and user metadata; the refresh token remains an HttpOnly cookie.
     setTokens(data) {
         // Only store access token and user info — NOT refresh token
         // Refresh token lives in HttpOnly cookie (server sets it)
@@ -22,24 +23,33 @@ const Auth = {
         localStorage.setItem('ep_user_role', data.role);
         localStorage.setItem('ep_expires_at', data.expiresAt);
     },
+    // Return the current access token from local storage.
     getToken() { return localStorage.getItem('ep_access_token'); },
+    // Return the current user's role from local storage.
     getRole() { return localStorage.getItem('ep_user_role'); },
+    // Return the current user's display name from local storage.
     getName() { return localStorage.getItem('ep_user_name'); },
+    // Report whether an access token is stored for this browser session.
     isLoggedIn() { return !!localStorage.getItem('ep_access_token'); },
+    // Remove locally stored authentication and profile metadata.
     clearLocal() {
         ['ep_access_token', 'ep_user_name',
             'ep_user_email', 'ep_user_role', 'ep_expires_at'].forEach(k => localStorage.removeItem(k));
     },
+    // Redirect to the landing route associated with the stored role.
     redirectByRole() {
         const role = Auth.getRole();
         location.replace(role ? Router.dashboardFor(role) : '/');
     },
+    // Return to a safe requested URL after login, or use the role dashboard.
     redirectAfterLogin() {
         location.replace(Router.safeReturnUrl() || Router.dashboardFor(Auth.getRole()));
     },
+    // Redirect unauthenticated users to the login page.
     requireAuth() {
         if (!Auth.isLoggedIn()) location.replace(Router.loginUrl());
     },
+    // Revoke the server session, clear local credentials, and redirect to login.
     async logout({ expired = false } = {}) {
         const dest = expired ? Router.loginUrl() : '/login';   // compute before clearing anything
         try {
@@ -60,6 +70,7 @@ const Auth = {
 };
 
 // ── 403 handler — role mismatch or permission denied ─────────
+// Handle forbidden responses by distinguishing expired, changed, and unauthorized sessions.
 function handle403() {
     const currentRole = Auth.getRole();
 
@@ -89,6 +100,7 @@ function handle403() {
 // ── Check if access token is expired ─────────────────────────
 // Reads the expiry from localStorage and compares to now.
 // Returns true if expired or missing.
+// Check the stored access-token expiry with a small refresh buffer.
 function isTokenExpired() {
     const expiresAt = localStorage.getItem('ep_expires_at');
     if (!expiresAt) return true;
@@ -101,6 +113,7 @@ function isTokenExpired() {
 // If access token is expired → silently calls /api/auth/refresh
 // using the HttpOnly cookie → gets new access token → continues.
 // If refresh also fails → user is not logged in → redirect to login.
+// Verify the current session and silently refresh an expired access token.
 async function requireAuthWithRefresh() {
     // Step 1: not logged in at all → go to login
     if (!Auth.isLoggedIn()) {
@@ -140,6 +153,7 @@ async function requireAuthWithRefresh() {
 let _isRefreshing = false;
 let _refreshQueue = []; // queued requests waiting for new token
 
+// Resolve or reject API requests that were waiting for a shared token refresh.
 function _processQueue(error, token = null) {
     _refreshQueue.forEach(({ resolve, reject }) => {
         if (error) reject(error);
@@ -148,6 +162,7 @@ function _processQueue(error, token = null) {
     _refreshQueue = [];
 }
 
+// Exchange the HttpOnly refresh cookie for a new access token.
 async function tryRefreshToken() {
     // No body needed — browser sends the HttpOnly cookie automatically
     // credentials: 'include' is required for cross-origin cookie sending
@@ -168,7 +183,9 @@ async function tryRefreshToken() {
 }
 
 // ── Core API fetch with 401 auto-refresh ──────────────────────
+// Send an authenticated API request, refreshing and retrying once after a 401.
 async function apiFetch(endpoint, options = {}) {
+    // Send one request with the supplied access token and shared request headers.
     const makeRequest = async (token) => {
         const headers = { 'Content-Type': 'application/json', ...options.headers };
         if (token) headers['Authorization'] = `Bearer ${token}`;
@@ -239,6 +256,7 @@ async function apiFetch(endpoint, options = {}) {
 }
 
 // ── Toast notifications ───────────────────────────────────────
+// Display a toast with optional action, close control, and hover-paused timeout.
 function showToast(message, type = 'success', options = {}) {
     let container = document.getElementById('toast-container');
     if (!container) {
@@ -290,6 +308,7 @@ function showToast(message, type = 'success', options = {}) {
 }
 
 // ── Password visibility toggle ────────────────────────────────
+// Toggle a password field between masked and visible text.
 function togglePassword(btn) {
     const wrapper = btn.closest('.input-wrapper');
     const input = wrapper && wrapper.querySelector('input');
@@ -305,6 +324,7 @@ function togglePassword(btn) {
 }
 
 // ── Register form handler ─────────────────────────────────────
+// Validate the registration form, submit it, and redirect on success.
 async function handleRegister(e) {
     e.preventDefault();
     const btn = document.getElementById('register-btn');
@@ -340,6 +360,7 @@ async function handleRegister(e) {
 }
 
 // ── Login form handler ────────────────────────────────────────
+// Validate the login form, authenticate, and redirect on success.
 async function handleLogin(e) {
     e.preventDefault();
     const btn = document.getElementById('login-btn');
@@ -371,6 +392,7 @@ async function handleLogin(e) {
 }
 
 // Turns any failed response into one Error with a readable message
+// Parse an API error response and produce a user-readable Error object.
 async function buildError(res) {
     const d = await res.json().catch(() => ({}));
     let msg = d.message || d.title;
@@ -395,10 +417,12 @@ async function buildError(res) {
 }
 
 // ── Error helpers ─────────────────────────────────────────────
+// Display a validation message beside a form field.
 function showError(id, msg) {
     const el = document.getElementById(id);
     if (el) { el.textContent = msg; el.classList.add('show'); }
 }
+// Clear all validation messages from the current form.
 function clearErrors() {
     document.querySelectorAll('.form-error').forEach(el => {
         el.textContent = '';
@@ -407,6 +431,7 @@ function clearErrors() {
 }
 
 // ── Health check ──────────────────────────────────────────────
+// Fetch the health endpoint and show its status when the page provides a display.
 async function checkHealth() {
     const el = document.getElementById('health-status');
     if (!el) return;
@@ -428,6 +453,7 @@ async function checkHealth() {
 // We detect the change but DON'T show toast yet (tab is hidden).
 // The visibilitychange listener will show the toast when user switches back.
 // ── Who is signed in (read from the access token) ────────────
+// Decode the current access token and return its subject identifier.
 function getTokenUserId() {
     try {
         const t = localStorage.getItem('ep_access_token');
@@ -440,9 +466,11 @@ function getTokenUserId() {
     } catch { return ''; }
 }
 
+// Read the current user identity and role from token/local storage.
 const readIdentity = () => ({ userId: getTokenUserId(), role: Auth.getRole() || '' });
 
 // ── Cross-tab auth sync ───────────────────────────────────────
+// Detect a login, logout, or role change made by another browser tab.
 function checkAuthChange() {
     if (!_pageIdentity || _authChangeHandled) return;
     const now = readIdentity();
@@ -473,7 +501,7 @@ function checkAuthChange() {
     setTimeout(() => location.reload(), 1500);
 }
 
-// The 'storage' event fires only in OTHER tabs. event.key is null when localStorage.clear() is used.
+// Recheck authentication when another tab changes relevant local-storage keys.
 window.addEventListener('storage', (event) => {
     if (event.key !== null && !['ep_access_token', 'ep_user_role'].includes(event.key)) return;
     // Visible (for example two windows side by side): check now. Hidden: the visibilitychange below does it.
@@ -484,16 +512,19 @@ window.addEventListener('storage', (event) => {
 // When user switches back to this tab from another app or tab,
 // verify the role hasn't changed while it was in background.
 // THIS is where we show the toast — only when user can see it!
+// Recheck for cross-tab identity changes when this page becomes visible.
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') checkAuthChange();
 });
 
 // Every page that loads auth.js remembers who it was loaded as
+// Capture the initial identity after the document is ready.
 document.addEventListener('DOMContentLoaded', () => {
     if (!_pageIdentity) _pageIdentity = readIdentity();
 });
 
 // Dashboards call this AFTER requireAuthWithRefresh(), so it re-pins both role and identity
+// Record the authenticated role and identity expected by this dashboard page.
 function initPageRole() {
     _pageRole = Auth.getRole();
     _pageIdentity = readIdentity();

@@ -8,13 +8,11 @@ using System.Threading.Tasks;
 namespace EventPlatform.Infrastructure.Helpers
 {
     /// <summary>
-    /// Centralizes the soft-delete cascade logic for a Session.
-    /// Used by EventService (cascading from event delete) and
-    /// SessionService (direct session delete) so the cascade rule
-    /// is defined ONCE and can never drift out of sync between them.
+    /// Applies a session's soft delete consistently to its agenda items and favorites.
     /// </summary>
     public static class SessionCascadeHelper
     {
+        /// <summary>Soft-deletes the session and its associated agenda items and favorites.</summary>
         public static void MarkSessionDeleted(Domain.Entities.Session session)
         {
             session.IsDeleted = true;

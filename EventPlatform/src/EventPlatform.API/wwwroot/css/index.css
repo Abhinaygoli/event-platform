@@ -399,6 +399,7 @@
     scroll-margin-top: 110px;
 }
 
+/* Feature cards and their compact session-status illustration. */
 .features-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);

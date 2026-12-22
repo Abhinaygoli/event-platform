@@ -28,6 +28,7 @@
     let lastListKey = null;
     let statsRequested = false;
 
+    // Load the admin activity summary once and update any matching stat cards.
     async function loadAdminStats() {
         if (statsRequested) return;
         statsRequested = true;
@@ -40,6 +41,7 @@
         } catch { /* the cards keep their last value */ }
     }
 
+    // Show the selected admin section and refresh shared dashboard stats.
     function showSection(name) {
         Object.keys(SECTION_IDS).forEach(function (key) {
             document.getElementById(SECTION_IDS[key]).classList.toggle('hidden', key !== name);
@@ -49,12 +51,14 @@
         loadAdminStats();
     }
 
+    // Mark the selected event-status tab as active.
     function setActiveTab(tab) {
         document.querySelectorAll('.admin-event-tab').forEach(function (t) {
             t.classList.toggle('active', t.dataset.tab === tab);
         });
     }
 
+    // Keep the search input and its clear control synchronized with URL state.
     function syncSearchBox(q) {
         const input = document.getElementById('admin-event-search-input');
         const clearBtn = document.getElementById('admin-event-clear-btn');
@@ -63,6 +67,7 @@
     }
 
     // Speakers: same code as the old inline script (data is loaded once, it is not URL state)
+    // Load speaker cards and populate the session-edit speaker selector.
     async function loadAdminSpeakers() {
         const speakers = await apiFetch('/api/speakers').catch(function () { return []; });
         document.getElementById('stat-speakers').textContent = speakers.length;
@@ -97,13 +102,16 @@
         defaultSection: 'events',
         onSection: showSection,
         sections: {
+            // Load the speaker directory once the speakers section is rendered.
             speakers: { schema: {}, render: async function () { loadAdminSpeakers()/* loaded once on page load */ } },
             analytics: {
                 schema: ANALYTICS_SCHEMA,
+                // Render analytics for the URL-selected event and date range.
                 render: async function (state) { await AdminAnalytics.render(state); },
             },
             events: {
                 schema: EVENTS_SCHEMA,
+                // Synchronize event-list controls with URL state and load the selected page.
                 render: async function (state) {
                     const size = Number(state.size);
 
@@ -126,21 +134,27 @@
     });
 
     // ── hooks used by events.js ─────────────────────────────────────────────────
+    // Route event pagination changes through the admin URL state.
     window.goToAdminEventsPage = function (page) { return admin.update({ page: page }); };
+    // Change event page size and reset the list to its first page.
     window.setAdminEventsPageSize = function (size) { return admin.update({ size: String(size), page: 1 }); };
+    // Apply admin event-list changes requested by shared event actions.
     window.updateAdminEventsView = function (patch, opts) { return admin.update(patch, opts); };   // jumpToEvent ("View it" toast)
 
     // events.js reports what loadAdminDashboard really loaded (create / edit / delete / page fallback ...)
+    // Replace the URL with the admin event-list state that was actually loaded.
     window.syncAdminEventsUrl = function (tab, page, size, q) {
         if (!tab || admin.section() !== 'events') return;
         Router.go(admin.urlFor('events', { tab: tab, page: page, size: String(size), q: q || '' }), { replace: true });
     };
 
     // events.js flows (create / edit / delete / register) call loadEvents(); on this page that must reload the admin grid
+    // Redirect shared event reload calls to the admin dashboard loader.
     window.loadEvents = function (page, pageSize, status, searchKey) {
         return loadAdminDashboard(page, pageSize, status, searchKey);
     };
 
+    // Guard the admin dashboard, wire filters, and restore its URL state.
     document.addEventListener('DOMContentLoaded', async function () {
         if (!(await Router.guard({ roles: ['Admin'] }))) return;
 
@@ -155,11 +169,14 @@
         const searchBtn = document.getElementById('admin-event-search-btn');
         const clearBtn = document.getElementById('admin-event-clear-btn');
 
+        // Apply the current search text and reset pagination.
         const runSearch = function () { return admin.update({ q: (input ? input.value : '').trim(), page: 1 }); };
 
         if (searchBtn) searchBtn.addEventListener('click', function (e) { e.preventDefault(); if (input.value.trim() !== '') runSearch(); });
         if (input) {
+            // Submit the current search when Enter is pressed.
             input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (input.value.trim() !== '') runSearch();} });
+            // Show or hide the clear affordance as the user edits the search field.
             input.addEventListener('input', function () {
                 if (clearBtn) clearBtn.classList.toggle('hidden', input.value.trim().length === 0);
             });
@@ -173,6 +190,7 @@
         if (analyticsEvent) analyticsEvent.addEventListener('change', function () { admin.update({ event: analyticsEvent.value }); });
         if (analyticsRange) analyticsRange.addEventListener('change', function () { admin.update({ range: analyticsRange.value }); });
         // used by the clear icon and by the "Clear search" button in the empty state
+        // Clear the search controls and reload only if a search was applied.
         window.clearEventSearch = function () {
             if (input) { input.value = ''; input.focus(); }
             if (clearBtn) clearBtn.classList.add('hidden');

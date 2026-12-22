@@ -34,7 +34,7 @@
     color-scheme: dark;
 }
 
-/*Scrool bars*/
+/* Thin scrollbars use the shared text color and stay transparent at the track. */
 * {
     scrollbar-width: thin;
     scrollbar-color: var(--text-secondary) transparent;
@@ -743,7 +743,7 @@ body {
     }
 }
 
-/* ── Notifications ───────────────────────────────── */
+/* ── Notification bell, panel, and row actions ───────────────── */
 #notif-bell {
     position: relative;
 }
@@ -1098,7 +1098,7 @@ body {
     color: var(--text-muted);
 }
 
-/*Notificaion loader*/
+/* Loading and end-of-list states for the notification feed. */
 .notif-loading, .notif-end {
     display: flex;
     align-items: center;
@@ -1123,7 +1123,7 @@ body {
         transform: rotate(360deg);
     }
 }
-/*Announcements*/
+/* Event announcement target and recipient-count details. */
 .announce-target {
     font-size: 13px;
     color: var(--text-secondary);
@@ -1196,7 +1196,7 @@ body {
     }
 }
 
-/*Terms of Service + Privacy Policy pages*/
+/* ── Terms of Service and Privacy Policy pages ──────────────── */
 .legal-header {
     display: flex;
     align-items: center;

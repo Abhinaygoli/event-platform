@@ -9,32 +9,16 @@ namespace EventPlatform.Application.Interfaces
 {
     public interface IAuthService
     {
-        /// <summary>
-        /// Register new user.
-        /// Returns access token DTO + raw refresh token string.
-        /// Controller sets refresh token as HttpOnly cookie.
-        /// </summary>
+        /// <summary>Registers a user and returns authentication details with a refresh token.</summary>
         Task<(AuthResponseDto response, string refreshToken)> RegisterAsync(RegisterDto dto);
 
-        /// <summary>
-        /// Login existing user.
-        /// Returns access token DTO + raw refresh token string.
-        /// Controller sets refresh token as HttpOnly cookie.
-        /// </summary>
+        /// <summary>Authenticates a user and returns authentication details with a refresh token.</summary>
         Task<(AuthResponseDto response, string refreshToken)> LoginAsync(LoginDto dto);
 
-        /// <summary>
-        /// Validates refresh token and rotates it (generates a new one).
-        /// Implements reuse detection — if an expired/already-used token
-        /// is presented, the session is fully revoked for security.
-        /// Returns new access token DTO + new refresh token for cookie.
-        /// </summary>
+        /// <summary>Validates and rotates a refresh token, returning updated authentication details.</summary>
         Task<(AuthResponseDto response, string newRefreshToken)> RefreshTokenAsync(string refreshToken);
 
-        /// <summary>
-        /// Revokes refresh token from DB on logout.
-        /// Even if attacker has the cookie value it will no longer work.
-        /// </summary>
+        /// <summary>Revokes a refresh token during logout.</summary>
         Task RevokeRefreshTokenAsync(string refreshToken);
     }
 }

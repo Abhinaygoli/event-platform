@@ -19,11 +19,13 @@ namespace EventPlatform.Infrastructure.Services
         private readonly IRealtimePublisher _realtime;
         private readonly ILogger<NotificationService> _logger;
 
+        /// <summary>Initializes notification persistence, realtime delivery, and logging.</summary>
         public NotificationService(AppDbContext db, IRealtimePublisher realtime, ILogger<NotificationService> logger)
         {
             _db = db; _realtime = realtime; _logger = logger;
         }
 
+        /// <summary>Returns a page of the user's notifications and indicates whether more exist.</summary>
         public async Task<NotificationPageDto> GetMyAsync(Guid userId, int skip = 0, int take = 20)
         {
             // fetch one extra row so we know whether more exist, without a second COUNT query
@@ -38,9 +40,11 @@ namespace EventPlatform.Infrastructure.Services
             if (hasMore) rows.RemoveAt(rows.Count - 1);
             return new NotificationPageDto(rows, hasMore);
         }
+        /// <summary>Returns the number of active unread notifications for the user.</summary>
         public Task<int> GetUnreadCountAsync(Guid userId) =>
             _db.Notifications.CountAsync(n => n.UserId == userId && !n.IsRead);
 
+        /// <summary>Marks one of the user's notifications as read and publishes the change.</summary>
         public async Task MarkReadAsync(Guid userId, Guid id)
         {
             var now = DateTime.UtcNow;
@@ -50,6 +54,7 @@ namespace EventPlatform.Infrastructure.Services
             if (changed > 0) await PushReadStateAsync(userId, id, true);
         }
 
+        /// <summary>Marks all of the user's notifications as read and publishes the change.</summary>
         public async Task MarkAllReadAsync(Guid userId)
         {
             var now = DateTime.UtcNow;
@@ -59,6 +64,7 @@ namespace EventPlatform.Infrastructure.Services
             if (changed > 0) await PushReadStateAsync(userId, null, true);
         }
 
+        /// <summary>Marks one of the user's notifications as unread and publishes the change.</summary>
         public async Task MarkUnreadAsync(Guid userId, Guid id)
         {
             var now = DateTime.UtcNow;
@@ -68,6 +74,7 @@ namespace EventPlatform.Infrastructure.Services
             if (changed > 0) await PushReadStateAsync(userId, id, false);
         }
 
+        /// <summary>Marks all of the user's notifications as unread and publishes the change.</summary>
         public async Task MarkAllUnreadAsync(Guid userId)
         {
             var now = DateTime.UtcNow;
@@ -77,6 +84,7 @@ namespace EventPlatform.Infrastructure.Services
             if (changed > 0) await PushReadStateAsync(userId, null, false);
         }
 
+        /// <summary>Soft-deletes one of the user's notifications and publishes the deletion.</summary>
         public async Task DeleteAsync(Guid userId, Guid id)
         {
             var now = DateTime.UtcNow;
@@ -86,6 +94,7 @@ namespace EventPlatform.Infrastructure.Services
             if (changed > 0) await PushDeletedAsync(userId, id);
         }
 
+        /// <summary>Soft-deletes all of the user's notifications and publishes the deletion.</summary>
         public async Task DeleteAllAsync(Guid userId)
         {
             var now = DateTime.UtcNow;
@@ -95,6 +104,7 @@ namespace EventPlatform.Infrastructure.Services
             if (changed > 0) await PushDeletedAsync(userId, null);
         }
 
+        /// <summary>Publishes a notification deletion with the updated unread count.</summary>
         private async Task PushDeletedAsync(Guid userId, Guid? id)
         {
             try
@@ -105,6 +115,7 @@ namespace EventPlatform.Infrastructure.Services
             catch (Exception ex) { _logger.LogWarning(ex, "Failed to push delete for {UserId}", userId); }
         }
 
+        /// <summary>Notifies users with a session on their agenda and the session's speaker.</summary>
         public async Task NotifySessionAgendaUsersAsync(Guid sessionId, Guid eventId, string type, string message)
         {
             try
@@ -127,6 +138,7 @@ namespace EventPlatform.Infrastructure.Services
             }
         }
 
+        /// <summary>Notifies all users registered for an event.</summary>
         public async Task NotifyEventRegistrantsAsync(Guid eventId, string type, string message, Guid? sessionId = null)
         {
             try
@@ -138,11 +150,13 @@ namespace EventPlatform.Infrastructure.Services
             catch (Exception ex) { _logger.LogError(ex, "Failed to notify registrants of event {EventId}", eventId); }
         }
 
+        /// <summary>Creates and delivers a notification to the specified users.</summary>
         public async Task NotifyUsersAsync(IReadOnlyCollection<Guid> userIds, Guid? eventId, string type, string message)
         {
             try { await CreateAndPushAsync(userIds.ToList(), eventId, null, type, message); }
             catch (Exception ex) { _logger.LogError(ex, "Failed to notify users ({Type})", type); }
         }
+        /// <summary>Sends a validated announcement to all event registrants and returns their count.</summary>
         public async Task<int> SendEventAnnouncementAsync(Guid eventId, string message)
         {
             message = (message ?? "").Trim();
@@ -165,6 +179,7 @@ namespace EventPlatform.Infrastructure.Services
             return userIds.Count;
         }
 
+        /// <summary>Notifies a speaker associated with a session.</summary>
         public async Task NotifySpeakerAsync(Guid speakerId, Guid eventId, Guid sessionId, string type, string message)
         {
             try
@@ -177,6 +192,7 @@ namespace EventPlatform.Infrastructure.Services
             catch (Exception ex) { _logger.LogError(ex, "Failed to notify speaker {SpeakerId}", speakerId); }
         }
 
+        /// <summary>Sends a speaker a one-time notification when an agenda milestone is reached.</summary>
         public async Task NotifySpeakerAgendaMilestoneAsync(Guid sessionId, int count)
         {
             try
@@ -200,6 +216,7 @@ namespace EventPlatform.Infrastructure.Services
             catch (Exception ex) { _logger.LogError(ex, "Failed milestone notification for session {SessionId}", sessionId); }
         }
 
+        /// <summary>Persists notifications for users and pushes each notification in realtime.</summary>
         private async Task CreateAndPushAsync(List<Guid> userIds, Guid? eventId, Guid? sessionId, string type, string message)
         {
             if (userIds.Count == 0) return;
@@ -225,6 +242,7 @@ namespace EventPlatform.Infrastructure.Services
                     new NotificationDto(n.Id, n.Type, n.Message, n.EventId, n.SessionId, false, n.CreatedAt));
         }
 
+        /// <summary>Publishes a read-state change with the user's updated unread count.</summary>
         private async Task PushReadStateAsync(Guid userId, Guid? id, bool isRead)
         {
             try

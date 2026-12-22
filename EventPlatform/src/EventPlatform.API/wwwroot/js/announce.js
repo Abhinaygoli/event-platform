@@ -1,6 +1,8 @@
-﻿const Announce = (() => {
+﻿// Encapsulate the event-announcement dialog and its submission flow.
+const Announce = (() => {
     let eventId = null, text, len, sendBtn, label;
 
+    // Create the announcement dialog once and cache its controls.
     function build() {
         if (document.getElementById('announce-modal')) return;
         const modal = document.createElement('div');
@@ -37,6 +39,7 @@
         modal.querySelector('#announce-form').addEventListener('submit', submit);
     }
 
+    // Validate and submit the announcement for the selected event.
     async function submit(e) {
         e.preventDefault();
         const message = text.value.trim();
@@ -56,6 +59,7 @@
         }
     }
 
+    // Prepare and display the announcement form for an event.
     function open(id, title) {
         build();
         eventId = id;
@@ -68,4 +72,5 @@
     return { open };
 })();
 
+// Expose the announcement dialog opener to event-card actions.
 window.openAnnounceModal = (id, title) => Announce.open(id, title);

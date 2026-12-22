@@ -30,9 +30,12 @@
 
     /* ----------------------------------------------------------------- helpers */
 
+    // Normalize a possibly null value for case-insensitive route comparisons.
     const lc = s => String(s == null ? '' : s).toLowerCase();
+    // Remove trailing slashes while preserving the root path.
     const trimSlash = s => s.replace(/\/+$/, '');
 
+    // Extract each query key's default value from a section schema.
     function defaultsOf(schema) {
         const out = {};
         for (const [k, d] of Object.entries(schema || {})) out[k] = d.default;
@@ -40,6 +43,7 @@
     }
 
     /** build('/speaker/sessions', {tab:'past', page:1}, {tab:'live', page:1}) -> '/speaker/sessions?tab=past' */
+    // Build a canonical route URL, omitting empty and default query values.
     function build(path, params, defaults) {
         params = params || {}; defaults = defaults || {};
         const qs = new URLSearchParams();
@@ -56,6 +60,7 @@
      * Schema: { key: { type?: 'int'|'string', allowed?: [...], default, min?, max? } }
      * Invalid / missing values fall back to the default.
      */
+    // Read query state according to the schema and sanitize invalid values.
     function read(schema, search) {
         const p = new URLSearchParams(search === undefined ? location.search : search);
         const state = {};
@@ -81,6 +86,7 @@
     }
 
     /** pushState / replaceState only when the URL really changes. Returns true if it changed. */
+    // Update browser history only when the destination differs from the current URL.
     function go(url, opts) {
         const replace = !!(opts && opts.replace);
         if (url === location.pathname + location.search) return false;
@@ -88,6 +94,7 @@
         return true;
     }
 
+    // Delay repeated calls while retaining their latest arguments and receiver.
     function debounce(fn, ms) {
         let t;
         return function () {
@@ -100,6 +107,7 @@
     /* ------------------------------------------------------- auth / returnUrl */
 
     /** Accepts only same-origin relative paths (blocks open redirects: //evil.com, /\evil.com, https://...). */
+    // Validate a return destination and reject external or authentication routes.
     function safeReturnUrl(raw) {
         if (raw === undefined) raw = new URLSearchParams(location.search).get('returnUrl');
         if (!raw || raw[0] !== '/' || raw[1] === '/' || raw[1] === '\\' || raw.indexOf('\\') !== -1) return null;
@@ -112,11 +120,13 @@
     }
 
     /** '/login?returnUrl=%2Fspeaker%2Fsessions%3Ftab%3Dpast' (or plain '/login' when there is nothing to return to). */
+    // Build the login URL with a validated destination when one is available.
     function loginUrl(returnTo) {
         const target = safeReturnUrl(returnTo === undefined ? location.pathname + location.search : returnTo);
         return target && target !== '/' ? PUBLIC.login + '?returnUrl=' + encodeURIComponent(target) : PUBLIC.login;
     }
 
+    // Resolve a user's role to its dashboard landing route.
     function dashboardFor(role) {
         const d = DASHBOARDS[role];
         return d ? d.base + '/' + d.default : PUBLIC.login;
@@ -127,6 +137,7 @@
      * await Router.guard({ guestOnly: true })      // login / register
      * Returns true when the page may continue loading; otherwise it has already redirected.
      */
+    // Enforce guest-only or role-based access and redirect when access is not allowed.
     async function guard(opts) {
         opts = opts || {};
         if (opts.guestOnly) {
@@ -154,6 +165,7 @@
     }
 
     /** Fills <span id="nav-auth-area"> on public pages. */
+    // Render sign-in or dashboard/logout links in the public navigation area.
     function renderNavAuth(id) {
         const el = document.getElementById(id || 'nav-auth-area');
         if (!el) return;
@@ -182,6 +194,7 @@
      * update()   : change state of current section.  update({tab:'past', page:1}) / update({q}, {replace:true})
      * ctx.isStale() lets a render function ignore results that arrived after a newer navigation.
      */
+    // Mount URL-driven sections and expose navigation/state operations for a page.
     function mount(cfg) {
         const base = trimSlash(lc(cfg.base));
         const sections = cfg.sections;
@@ -190,14 +203,18 @@
         let seq = 0;
         let current = { name: fallback, state: {} };
 
+        // Build the path for a section.
         const pathFor = name => base + (name ? '/' + name : '');
+        // Combine a section path with its validated, non-default query state.
         const urlFor = (name, state) => build(pathFor(name), state || {}, defaultsOf(sections[name].schema));
 
+        // Resolve the current URL's first path segment to a section name.
         function sectionFromPath() {
             const rest = lc(location.pathname).slice(base.length).split('/').filter(Boolean);
             return rest[0] || '';
         }
 
+        // Mark links within this page that point at the active section.
         function markActiveLinks(name) {
             const target = pathFor(name);
             document.querySelectorAll('a[data-link]').forEach(function (a) {
@@ -206,6 +223,7 @@
             });
         }
 
+        // Read and canonicalize URL state, update the active section, then render it.
         async function apply() {
             const ticket = ++seq;
 
@@ -231,11 +249,13 @@
             }
         }
 
+        // Navigate to another section and render its URL-derived state.
         function navigate(name, state) {
             go(urlFor(name, state));
             return apply();
         }
 
+        // Merge a state patch into the current section's URL state and rerender.
         function update(patch, opts) {
             const next = Object.assign({}, read(sections[current.name].schema), patch);   // the URL is the source of truth
             go(urlFor(current.name, next), opts);
@@ -243,6 +263,7 @@
         }
 
         // <a data-link href="/speaker/sessions"> inside this page -> no full reload, real href still works in a new tab
+        // Intercept eligible same-page links while preserving normal browser navigation otherwise.
         document.addEventListener('click', function (e) {
             const a = e.target.closest && e.target.closest('a[data-link]');
             if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -261,7 +282,9 @@
             navigate: navigate,
             update: update,
             urlFor: urlFor,
+            // Return a copy of the active section's state.
             state: function () { return Object.assign({}, current.state); },
+            // Return the active section name.
             section: function () { return current.name; },
         };
     }

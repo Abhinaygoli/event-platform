@@ -44,7 +44,7 @@
                 ["/events.html"] = "/events",
                 ["/speakers.html"] = "/speakers",
                 ["/dashboard-speaker.html"] = "/speaker/profile",
-                ["/dashboard-attendee.html"] = "/attendee/agenda",   // adjust to your default section
+                ["/dashboard-attendee.html"] = "/attendee/agenda",
                 ["/dashboard-admin.html"] = "/admin/events",
             };
     }

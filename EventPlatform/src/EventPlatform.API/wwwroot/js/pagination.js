@@ -1,4 +1,5 @@
 class PaginationManager {
+    // Initialize pagination state and UI options for the target container.
     constructor(containerId, options = {}) {
         this.container = document.getElementById(containerId);
         if (!this.container) return;
@@ -22,7 +23,7 @@ class PaginationManager {
      * Render pagination with full UI
      * @param {Object} data - Pagination data from API {page, pageSize, totalCount, totalPages, hasPrev, hasNext}
      * @param {Function} loadFn - Callback function when page changes
-     * @param {Function} sizeChangeFn - Op
+     * @param {Function} sizeChangeFn - Optional callback when the page size changes
      */
     render(data, loadFn, sizeChangeFn) {
         this.currentPage = data.page;
@@ -129,6 +130,7 @@ class PaginationManager {
     /**
      * Go to specific page
      */
+    // Validate and dispatch a request to load the selected page.
     goToPage(page) {
         if (page < 1 || page > this.totalPages || page === this.currentPage) return;
 
@@ -142,6 +144,7 @@ class PaginationManager {
     /**
      * Change page size
      */
+    // Update the page size and notify the loader, returning to page one if needed.
     changePageSize(newSize) {
         const size = parseInt(newSize);
         if (size === this.pageSize) return;

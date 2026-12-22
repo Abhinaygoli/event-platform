@@ -11,6 +11,7 @@ namespace EventPlatform.Infrastructure.Helpers
 {
     public static class SessionAccess
     {
+        /// <summary>Ensures the user is registered for the event and the session is still available.</summary>
         public static async Task EnsureCanSaveSessionAsync(this AppDbContext db, Guid sessionId, Guid userId)
         {
             var session = await db.Sessions.AsNoTracking()

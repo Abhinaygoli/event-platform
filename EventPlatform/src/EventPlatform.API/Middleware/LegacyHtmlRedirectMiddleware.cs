@@ -1,21 +1,22 @@
 ﻿namespace EventPlatform.API.Middleware
 {
     /// <summary>
-    /// Redirects /events.html -> /events (query string preserved).
-    /// 301 in production, 302 in development so your browser doesn't cache redirects while you work.
-    /// Must run BEFORE UseStaticFiles().
+    /// Redirects known legacy HTML URLs to their clean routes before static files are served.
+    /// Uses temporary redirects in development and permanent redirects otherwise.
     /// </summary>
     public sealed class LegacyHtmlRedirectMiddleware
     {
         private readonly RequestDelegate _next;
         private readonly bool _permanent;
 
+        /// <summary>Configures the next middleware and redirect permanence for the current environment.</summary>
         public LegacyHtmlRedirectMiddleware(RequestDelegate next, IWebHostEnvironment env)
         {
             _next = next;
             _permanent = !env.IsDevelopment();
         }
 
+        /// <summary>Redirects matching legacy page requests or forwards the request.</summary>
         public Task InvokeAsync(HttpContext ctx)
         {
             var isPageRequest = HttpMethods.IsGet(ctx.Request.Method) || HttpMethods.IsHead(ctx.Request.Method);

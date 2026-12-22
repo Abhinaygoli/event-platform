@@ -14,17 +14,14 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
-//1. Serilog
 builder.Host.UseSerilog((ctx, cfg) =>
     cfg.ReadFrom.Configuration(ctx.Configuration)
        .Enrich.FromLogContext()
        .WriteTo.Console());
 
-//2. Database — EF Core + Neon PostgreSQL
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
 
-//3. JWT Authentication
 var jwtSettings = builder.Configuration.GetSection("JwtSettings");
 var secretKey = jwtSettings["Secret"]!;
 
@@ -45,11 +42,11 @@ builder.Services.AddAuthentication(options =>
         ValidAudience = jwtSettings["Audience"],
         IssuerSigningKey = new SymmetricSecurityKey(
                                        Encoding.UTF8.GetBytes(secretKey)),
-        ClockSkew = TimeSpan.Zero // no grace period on expiry
+        ClockSkew = TimeSpan.Zero
     };
     options.Events = new JwtBearerEvents
     {
-        // Browsers can't send an Authorization header on a WebSocket, so SignalR sends the token in the query string
+        // SignalR WebSocket requests carry the bearer token in the query string.
         OnMessageReceived = ctx =>
         {
             var token = ctx.Request.Query["access_token"];
@@ -62,7 +59,6 @@ builder.Services.AddAuthentication(options =>
 
 builder.Services.AddAuthorization();
 builder.Services.AddMemoryCache();
-//4. Register Application Services
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IEventService, EventService>();
 builder.Services.AddScoped<ISessionService, SessionService>();
@@ -73,12 +69,8 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddSingleton<IRealtimePublisher, SignalRRealtimePublisher>();
 builder.Services.AddHostedService<SessionLifecycleService>();
 builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
-// builder.Services.AddHttpClient<IAIRecommendationService, OpenAIService>();
-
-//5. Controllers
 builder.Services.AddControllers();
 
-//6. Swagger with JWT support
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
@@ -89,7 +81,7 @@ builder.Services.AddSwaggerGen(c =>
         Description = "Event Management & Conference Platform"
     });
 
-    // Add JWT Bearer to Swagger UI
+    // Enables bearer-token authentication from Swagger UI
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         Name = "Authorization",
@@ -116,7 +108,6 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 
-//7. CORS (for frontend JS in wwwroot)
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll", policy =>
@@ -126,21 +117,19 @@ builder.Services.AddCors(options =>
                 "https://localhost:5001",
                 "https://localhost:7001",
                 "https://localhost:7290",
-                "https://event-platform-api-p117.onrender.com" // ← Render URL
+                "https://event-platform-api-p117.onrender.com"
             )
         .AllowAnyMethod()
         .AllowAnyHeader()
-        .AllowCredentials()); // ← required for cookies to be sent cross-origin
+        .AllowCredentials());
 });
 
-//8. SignalR
 builder.Services.AddSignalR();
 
 builder.Services.AddHttpContextAccessor();
 
 var app = builder.Build();
 app.UseHttpsRedirection();
-//Auto-run EF Migrations on startup
 using (var scope = app.Services.CreateScope())
 {
     try
@@ -155,36 +144,25 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
-//Middleware pipeline
-//middleware can catch exceptions thrown during a request, but only for the part of the pipeline that comes after it.
-//it will catch exceptions thrown by:
-//controllers
-//services
-//repository code
-//EF Core calls
-//anything executed after await _next(context)
 app.UseMiddleware<ExceptionMiddleware>();
-app.UseSerilogRequestLogging(); // logs every HTTP request
+app.UseSerilogRequestLogging();
 
 app.UseSwagger();
 app.UseSwaggerUI(c =>
 {
     c.SwaggerEndpoint("/swagger/v1/swagger.json", "Event Platform API v1");
-    c.RoutePrefix = "swagger"; // access at /swagger
+    c.RoutePrefix = "swagger";
 });
 
-//Old .html URLs(convert old copy pasted URLS) -> clean URLs (must be before static files)
 app.UseMiddleware<LegacyHtmlRedirectMiddleware>();
 
-app.UseStaticFiles();           // serve wwwroot (HTML/CSS/JS)
-app.UseRouting();              // route requests to controllers and hubs
+app.UseStaticFiles();
+app.UseRouting();
 app.UseCors("AllowAll");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<NotificationHub>("/hubs/notifications");
-//Health Check endpoint
-// Keeps Render alive via UptimeRobot ping
 app.MapGet("/health", () => Results.Ok(new
 {
     status = "healthy",
@@ -192,27 +170,26 @@ app.MapGet("/health", () => Results.Ok(new
     version = "1.0.0"
 }));
 
-//Stores the mapping of clean URLs to their corresponding HTML files in the wwwroot folder. When a request is made to a clean URL, the server serves the appropriate HTML file.
+// Map public clean URLs to their HTML pages.
 foreach (var (url, file) in ClientRoutes.Pages)
 {
     app.MapGet(url, (HttpContext ctx) => ServeHtml(ctx, file));
 }
 
-//Dashboards: /{prefix} and /{prefix}/anything -> same html file
-//Stores the mapping of dashboard prefixes to their corresponding HTML files in the wwwroot folder. When a request is made to a dashboard URL, the server serves the appropriate HTML file.
+// Route dashboard paths to their shared shell; the client router handles subsections.
 foreach (var (prefix, file) in ClientRoutes.Dashboards)
 {
     app.MapGet($"/{prefix}", (HttpContext ctx) => ServeHtml(ctx, file));
     app.MapGet($"/{prefix}/{{**rest}}", (HttpContext ctx) => ServeHtml(ctx, file));
 }
 
-// 5) Everything else: real 404 (JSON-less for /api and for missing assets, HTML page for browsers)
 app.MapFallback((HttpContext ctx) =>
 {
     var path = ctx.Request.Path.Value ?? string.Empty;
     var isApi = path.StartsWith("/api", StringComparison.OrdinalIgnoreCase);
     var isAsset = Path.HasExtension(path) && !path.EndsWith(".html", StringComparison.OrdinalIgnoreCase);
 
+    // Return an empty 404 for API/assets and the branded 404 page for browser routes.
     if (isApi || isAsset)
     {
         ctx.Response.StatusCode = StatusCodes.Status404NotFound;
@@ -222,19 +199,15 @@ app.MapFallback((HttpContext ctx) =>
     return ServeHtml(ctx, "404.html", StatusCodes.Status404NotFound);
 });
 
-//Fallback: serve index.html for frontend routes
-//app.MapFallbackToFile("index.html");
-
 Log.Information("Event Platform API starting...");
 app.Run();
 
-// Helper method to serve HTML files from wwwroot
-//Runs on Every request and it serves the corresponding HTML file from the wwwroot folder.
+/// <summary>Serves an HTML file from the web root with the requested status code.</summary>
 static Task ServeHtml(HttpContext ctx, string file, int status = StatusCodes.Status200OK)
 {
     var env = ctx.RequestServices.GetRequiredService<IWebHostEnvironment>();
     ctx.Response.StatusCode = status;
     ctx.Response.ContentType = "text/html; charset=utf-8";
-    ctx.Response.Headers.CacheControl = "no-cache";   // always revalidate the shell, assets stay cacheable
+    ctx.Response.Headers.CacheControl = "no-cache";
     return ctx.Response.SendFileAsync(Path.Combine(env.WebRootPath, file));
 }

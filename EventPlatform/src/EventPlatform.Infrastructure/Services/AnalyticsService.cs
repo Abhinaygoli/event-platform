@@ -18,26 +18,27 @@ namespace EventPlatform.Infrastructure.Services
         private const int MinDays = 7;
         private const int MaxDays = 90;
 
-        // UTC-12:00 .. UTC+14:00 covers every real-world offset.
         private const int MinOffsetMinutes = -720;
         private const int MaxOffsetMinutes = 840;
 
         private readonly AppDbContext _db;
         private readonly IMemoryCache _cache;
 
+        /// <summary>Initializes analytics queries with the database and in-memory cache.</summary>
         public AnalyticsService(AppDbContext db, IMemoryCache cache)
         {
             _db = db;
             _cache = cache;
         }
 
+        /// <summary>Returns a cached analytics overview for an event and client-local date range.</summary>
         public async Task<AnalyticsOverviewDto> GetOverviewAsync(
             Guid? eventId, int days, int tzOffsetMinutes = 0, CancellationToken ct = default)
         {
             days = Math.Clamp(days, MinDays, MaxDays);
             tzOffsetMinutes = Math.Clamp(tzOffsetMinutes, MinOffsetMinutes, MaxOffsetMinutes);
 
-            // The offset changes which bucket a registration lands in, so it is part of the key.
+            // Include the offset because it changes the local-day bucket for each registration.
             var cacheKey = $"analytics:{eventId?.ToString() ?? "all"}:{days}:{tzOffsetMinutes}";
 
             var result = await _cache.GetOrCreateAsync(cacheKey, async entry =>
@@ -49,12 +50,12 @@ namespace EventPlatform.Infrastructure.Services
             return result!;
         }
 
+        /// <summary>Builds the overview from session analytics and registration-trend data.</summary>
         private async Task<AnalyticsOverviewDto> BuildOverviewAsync(
             Guid? eventId, int days, TimeSpan clientOffset, CancellationToken ct)
         {
-            // One query against the view. Fill rates, top favorites and the
-            // summary totals are all derived from these rows in memory.
-            // (Sequential awaits on purpose: DbContext is not thread-safe.)
+            // Load the view once; derive session metrics from these rows in memory.
+            // Keep database calls sequential because a DbContext cannot run queries concurrently.
             var sessions = await _db.SessionAnalytics
                 .AsNoTracking()
                 .Where(s => eventId == null || s.EventId == eventId)
@@ -89,8 +90,7 @@ namespace EventPlatform.Infrastructure.Services
                     ? 0m
                     : Math.Round(sessions.Average(s => s.FillRate), 1));
 
-            // Event filter options travel with the overview, so the dashboard needs no extra API call.
-            // (assumes the DbSet is named Events; the Event soft-delete filter applies automatically)
+            // Return event filter options with the overview so the dashboard needs no extra request.
             var events = await _db.Events
                 .AsNoTracking()
                 .OrderBy(e => e.Title)
@@ -100,6 +100,7 @@ namespace EventPlatform.Infrastructure.Services
             return new AnalyticsOverviewDto(summary, trend, fillRates, topFavorites, events);
         }
 
+        /// <summary>Counts registrations for each day in the client's local date window.</summary>
         private async Task<List<RegistrationTrendPointDto>> BuildRegistrationTrendAsync(
             Guid? eventId, int days, TimeSpan clientOffset, CancellationToken ct)
         {
@@ -115,7 +116,6 @@ namespace EventPlatform.Infrastructure.Services
                 firstDayLocal.ToDateTime(TimeOnly.MinValue) - clientOffset,
                 DateTimeKind.Utc);
 
-            // The Registration soft-delete filter is applied automatically.
             var registeredAt = await _db.Registrations
                 .AsNoTracking()
                 .Where(r => r.RegisteredAt >= startUtc)
@@ -124,7 +124,6 @@ namespace EventPlatform.Infrastructure.Services
                 .Select(r => r.RegisteredAt)
                 .ToListAsync(ct);
 
-            // Bucket by the client's local day
             var perDay = registeredAt
                 .GroupBy(utc => DateOnly.FromDateTime(utc + clientOffset))
                 .ToDictionary(g => g.Key, g => g.Count());

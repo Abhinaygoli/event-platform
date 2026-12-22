@@ -7,7 +7,7 @@ namespace EventPlatform.API.Controllers
 {
     [ApiController]
     [Route("api/admin/analytics")]
-    [Authorize(Roles = "Admin")] // match whatever your other admin controllers use
+    [Authorize(Roles = "Admin")]
     public class AnalyticsController : ControllerBase
     {
         private static readonly int[] AllowedDays = { 7, 30, 90 };

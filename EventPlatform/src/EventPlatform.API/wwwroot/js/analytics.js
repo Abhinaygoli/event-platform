@@ -21,14 +21,17 @@
     let requestSeq = 0;           // ignores responses that a newer request has superseded
 
     // ── small helpers ───────────────────────────────────────────────────────────
+    // Look up an analytics element by its DOM ID.
     function el(id) { return document.getElementById(id); }
 
+    // Read a CSS custom property, falling back when it is unset.
     function cssVar(name, fallback) {
         const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
         return v || fallback;
     }
 
     // "#6ee7f7" -> "rgba(110,231,247,0.15)"
+    // Convert a six-digit hex color to RGBA while preserving unsupported formats.
     function withAlpha(color, alpha) {
         const m = /^#([0-9a-f]{6})$/i.exec(color);
         if (!m) return color;
@@ -36,6 +39,7 @@
         return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + alpha + ')';
     }
 
+    // Shorten a label to the requested length, marking truncation with an ellipsis.
     function shorten(text, max) {
         text = text || '';
         return text.length > max ? text.slice(0, max - 1) + '…' : text;
@@ -43,18 +47,23 @@
 
     // "2026-12-16" -> "16 Dec". Plain string work on purpose: new Date("2026-12-16") is UTC midnight
     // and can show the previous day in some time zones.
+    // Format an ISO date as a local-calendar day and month label.
     function fmtDay(iso) {
         const p = String(iso).split('-');
         return p.length === 3 ? Number(p[2]) + ' ' + MONTHS[Number(p[1]) - 1] : iso;
     }
 
+    // Load Chart.js on demand and share the in-flight request between callers.
     function loadChartJs() {
         if (window.Chart) return Promise.resolve();
         if (!chartJsPromise) {
+            // Create the script loader promise shared by concurrent analytics renders.
             chartJsPromise = new Promise(function (resolve, reject) {
                 const s = document.createElement('script');
                 s.src = CHART_JS_URL;
+                // Resolve once the chart library is available.
                 s.onload = resolve;
+                // Remove a failed script and allow a later retry.
                 s.onerror = function () {
                     s.remove();
                     chartJsPromise = null;      // allow a retry next time the section opens
@@ -66,12 +75,14 @@
         return chartJsPromise;
     }
 
+    // Apply the site's typography and colors to Chart.js defaults.
     function applyChartDefaults() {
         Chart.defaults.color = cssVar('--text-secondary', '#8892aa');
         Chart.defaults.borderColor = cssVar('--border', 'rgba(255,255,255,0.08)');
         Chart.defaults.font.family = getComputedStyle(document.body).fontFamily || 'Segoe UI, sans-serif';
     }
 
+    // Build the shared tooltip color and spacing configuration.
     function tooltipTheme() {
         return {
             backgroundColor: cssVar('--bg-surface', '#0d1220'),
@@ -84,6 +95,7 @@
     }
 
     // ── chart / state plumbing ──────────────────────────────────────────────────
+    // Destroy the chart instance associated with a chart key, if any.
     function destroyChart(key) {
         if (charts[key]) { charts[key].destroy(); delete charts[key]; }
     }
@@ -97,10 +109,12 @@
         box.classList.remove('hidden');
     }
 
+    // Escape message text before embedding it in analytics markup.
     function messageHtml(text, isError) {
         return '<div' + (isError ? ' style="color:var(--error)"' : '') + '>' + escapeHtml(text) + '</div>';
     }
 
+    // Replace any chart currently using this canvas with a new one.
     function drawChart(key, config) {
         destroyChart(key);               // a canvas can only host one Chart.js instance at a time
         el('state-' + key).classList.add('hidden');
@@ -109,12 +123,14 @@
         charts[key] = new Chart(canvas, config);
     }
 
+    // Show loading states for every chart and reset the summary placeholders.
     function showLoading() {
         CHART_KEYS.forEach(function (key) { showState(key, '<div class="loading-spinner"></div>'); });
         SUMMARY_IDS.forEach(function (id) { el(id).textContent = '—'; });
     }
 
     // ── filters + summary ───────────────────────────────────────────────────────
+    // Populate the event filter and preserve its requested selection when possible.
     function fillEventSelect(events, selectedId) {
         const sel = el('analytics-event');
         sel.innerHTML = '<option value="">All events</option>' +
@@ -125,6 +141,7 @@
         if (sel.value !== selectedId) sel.value = '';
     }
 
+    // Render the aggregate registration, session, favorite, and fill-rate metrics.
     function renderSummary(s, days) {
         el('an-registrations-label').textContent = 'Registrations (last ' + days + ' days)';
         el('an-registrations').textContent = s.totalRegistrations;
@@ -134,6 +151,7 @@
     }
 
     // ── the three charts ────────────────────────────────────────────────────────
+    // Render daily registration totals as a line chart or an empty-state message.
     function drawTrend(points) {
         const total = points.reduce(function (sum, p) { return sum + p.count; }, 0);
         if (total === 0) return showState('registrations', messageHtml('No registrations in this period.'));
@@ -166,6 +184,7 @@
         });
     }
 
+    // Render session fill rates and provide detailed session/event tooltips.
     function drawFillRates(items) {
         if (!items.length) return showState('fill-rates', messageHtml('No sessions yet.'));
         if (items.every(function (i) { return i.agendaCount === 0; })) {
@@ -192,11 +211,14 @@
                     legend: { display: false },
                     tooltip: Object.assign(tooltipTheme(), {
                         callbacks: {
+                            // Show the full session title instead of its shortened axis label.
                             title: function (ctx) { return items[ctx[0].dataIndex].sessionTitle; },
+                            // Include each session's fill rate and its agenda/capacity totals.
                             label: function (ctx) {
                                 const i = items[ctx.dataIndex];
                                 return i.fillRate + '%  (' + i.agendaCount + ' / ' + i.maxCapacity + ')';
                             },
+                            // Identify the event that owns the session.
                             afterLabel: function (ctx) { return items[ctx.dataIndex].eventTitle; }
                         }
                     })
@@ -210,6 +232,7 @@
         });
     }
 
+    // Render popular sessions by favorite count with event-aware tooltips.
     function drawFavorites(items) {
         if (!items.length) return showState('favorites', messageHtml('No favorites yet.'));
 
@@ -233,8 +256,11 @@
                     legend: { display: false },
                     tooltip: Object.assign(tooltipTheme(), {
                         callbacks: {
+                            // Show the full session title instead of its shortened axis label.
                             title: function (ctx) { return items[ctx[0].dataIndex].sessionTitle; },
+                            // Format the bar value as a favorite count.
                             label: function (ctx) { return ctx.parsed.x + ' favorites'; },
+                            // Identify the event that owns the session.
                             afterLabel: function (ctx) { return items[ctx.dataIndex].eventTitle; }
                         }
                     })
@@ -248,6 +274,7 @@
     }
 
     // ── entry point ─────────────────────────────────────────────────────────────
+    // Load analytics data and Chart.js, ignoring results superseded by newer filters.
     async function render(state) {
         const seq = ++requestSeq;
         const days = RANGES.indexOf(state.range) >= 0 ? state.range : '30';

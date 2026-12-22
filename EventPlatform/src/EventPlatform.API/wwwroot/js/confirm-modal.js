@@ -3,6 +3,7 @@
 // Replaces native JavaScript confirm() with styled modal
 // =============================================================
 
+// Display a configurable confirmation dialog and resolve to the user's choice.
 function showConfirmModal(options = {}) {
     return new Promise((resolve) => {
         const {
@@ -52,16 +53,19 @@ function showConfirmModal(options = {}) {
         const confirmBtn = modalOverlay.querySelector('#confirm-confirm-btn');
         const cancelBtn = modalOverlay.querySelector('#confirm-cancel-btn');
 
+        // Remove the dialog after either choice is handled.
         const cleanup = () => {
             modalOverlay.remove();
         };
 
+        // Resolve the dialog as confirmed and invoke its optional callback.
         const handleConfirm = () => {
             cleanup();
             if (onConfirm) onConfirm();
             resolve(true);
         };
 
+        // Resolve the dialog as cancelled and invoke its optional callback.
         const handleCancel = () => {
             cleanup();
             if (onCancel) onCancel();
@@ -69,6 +73,7 @@ function showConfirmModal(options = {}) {
         };
 
         // Keyboard support: Enter = confirm, Escape = cancel
+        // Map Enter and Escape to the corresponding dialog actions.
         const handleKeydown = (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();

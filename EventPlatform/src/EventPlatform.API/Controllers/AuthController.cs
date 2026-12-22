@@ -17,9 +17,7 @@ namespace EventPlatform.API.Controllers
         }
 
         /// <summary>
-        /// Register a new user.
-        /// Returns: access token in JSON body.
-        /// Sets: refresh token as HttpOnly cookie (invisible to JS).
+        /// Registers a user, returning an access token and setting a refresh-token cookie.
         /// </summary>
         [HttpPost("register")]
         public async Task<IActionResult> Register([FromBody] RegisterDto dto)
@@ -41,9 +39,7 @@ namespace EventPlatform.API.Controllers
         }
 
         /// <summary>
-        /// Login existing user.
-        /// Returns: access token in JSON body.
-        /// Sets: refresh token as HttpOnly cookie (invisible to JS).
+        /// Authenticates a user, returning an access token and setting a refresh-token cookie.
         /// </summary>
         [HttpPost("login")]
         public async Task<IActionResult> Login([FromBody] LoginDto dto)
@@ -59,17 +55,11 @@ namespace EventPlatform.API.Controllers
         }
 
         /// <summary>
-        /// Silently refresh the access token.
-        /// Reads refresh token from HttpOnly cookie — browser sends
-        /// it automatically, JS never touches it.
-        /// Returns: new access token in JSON.
-        /// Sets: new rotated refresh token cookie.
-        /// No request body needed.
+        /// Exchanges the refresh-token cookie for a new access token and rotated cookie.
         /// </summary>
         [HttpPost("refresh")]
         public async Task<IActionResult> Refresh()
         {
-            // Read from cookie — not from body
             var refreshToken = Request.Cookies["ep_refresh_token"];
 
             if (string.IsNullOrEmpty(refreshToken))
@@ -78,20 +68,18 @@ namespace EventPlatform.API.Controllers
             try
             {
                 var (response, newRefreshToken) = await _authService.RefreshTokenAsync(refreshToken);
-                SetRefreshTokenCookie(newRefreshToken); // rotated — new cookie
+                SetRefreshTokenCookie(newRefreshToken);
                 return Ok(response);
             }
             catch (UnauthorizedAccessException ex)
             {
-                DeleteRefreshTokenCookie(); // clear invalid cookie
+                DeleteRefreshTokenCookie();
                 return Unauthorized(new { message = ex.Message });
             }
         }
 
-        // ── Logout ────────────────────────────────────────────────
         /// <summary>
-        /// Logout: revokes refresh token in DB + deletes cookie.
-        /// Even if attacker captured the cookie value it no longer works.
+        /// Revokes the refresh token, if present, and deletes its cookie.
         /// </summary>
         [HttpPost("logout")]
         public async Task<IActionResult> Logout()
@@ -105,7 +93,7 @@ namespace EventPlatform.API.Controllers
             return Ok(new { message = "Logged out successfully." });
         }
 
-        // ── Cookie helpers ────────────────────────────────────────
+        /// <summary>Sets the refresh-token cookie using environment-specific security options.</summary>
         private void SetRefreshTokenCookie(string refreshToken)
         {
             var envFromConfig = _config["ASPNETCORE_ENVIRONMENT"];
@@ -113,7 +101,6 @@ namespace EventPlatform.API.Controllers
             var isProd = string.Equals(envFromConfig, "Production", StringComparison.OrdinalIgnoreCase)
                       || string.Equals(envFromEnvVar, "Production", StringComparison.OrdinalIgnoreCase);
 
-            // Safely parse refresh expiry days from configuration (default to 7 days)
             double refreshExpiryDays = 7;
             var refreshExpiryValue = _config["JwtSettings:RefreshExpiryDays"];
             if (!string.IsNullOrEmpty(refreshExpiryValue) && double.TryParse(refreshExpiryValue, out var parsedDays))
@@ -129,10 +116,11 @@ namespace EventPlatform.API.Controllers
                     ? SameSiteMode.None  // required for cross-origin on Render
                     : SameSiteMode.Lax,  // relaxed for localhost development
                 Expires = DateTime.UtcNow.AddDays(refreshExpiryDays),
-                Path = "/api/auth"   // cookie only sent to /api/auth/* routes
+                Path = "/api/auth"
             });
         }
 
+        /// <summary>Deletes the refresh-token cookie using matching environment-specific options.</summary>
         private void DeleteRefreshTokenCookie()
         {
             var envFromConfig = _config["ASPNETCORE_ENVIRONMENT"];
@@ -140,7 +128,6 @@ namespace EventPlatform.API.Controllers
             var isProd = string.Equals(envFromConfig, "Production", StringComparison.OrdinalIgnoreCase)
                       || string.Equals(envFromEnvVar, "Production", StringComparison.OrdinalIgnoreCase);
 
-            // Setting an expired date deletes the cookie immediately in the browser
             Response.Cookies.Delete("ep_refresh_token", new CookieOptions
             {
                 HttpOnly = true,

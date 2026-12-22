@@ -22,6 +22,7 @@ namespace EventPlatform.Infrastructure.Services
         private readonly INotificationService _notifications;
         private static readonly int[] Milestones = { 10, 25, 50, 100 };
 
+        /// <summary>Initializes agenda operations with persistence, realtime, and notification services.</summary>
         public AgendaService(AppDbContext db, IRealtimePublisher realtime, INotificationService notifications)
         {
             _db = db;
@@ -29,14 +30,15 @@ namespace EventPlatform.Infrastructure.Services
             _notifications = notifications;
         }
 
+        /// <summary>Returns the user's agenda entries within the requested UTC time range.</summary>
         public async Task<List<AgendaItemResponseDto>> GetMyAgendaAsync(Guid userId, DateTime fromUtc, DateTime toUtc, Guid? eventId)
         {
             return await UserAgenda(userId, eventId)
                 .Where(a => a.Session.StartTime >= fromUtc && a.Session.StartTime < toUtc)
                 .OrderBy(a => a.Session.StartTime)
                 .ThenBy(a => a.Session.Title)
-                .ThenBy(a => a.AddedAt)       // same time and title: the order the user added them
-                .ThenBy(a => a.Id)            // safety net: always unique
+                .ThenBy(a => a.AddedAt)
+                .ThenBy(a => a.Id)
                 .Select(a => new AgendaItemResponseDto
                 {
                     Id = a.Id,
@@ -47,12 +49,13 @@ namespace EventPlatform.Infrastructure.Services
                     EndTime = a.Session.EndTime,
                     Room = a.Session.Room,
                     SpeakerName = a.Session.Speaker != null ? a.Session.Speaker.User.Name : null,
-                    Status = a.Session.Status.ToString(),   // optional now; the UI computes status from dates
+                    Status = a.Session.Status.ToString(),
                     AddedAt = a.AddedAt
                 })
                 .ToListAsync();
         }
 
+        /// <summary>Summarizes the user's agenda by local calendar day.</summary>
         public async Task<List<AgendaDaySummaryDto>> GetAgendaDaysAsync(Guid userId, int tzOffsetMinutes, Guid? eventId)
         {
             var rows = await UserAgenda(userId, eventId)
@@ -72,9 +75,9 @@ namespace EventPlatform.Infrastructure.Services
                 DateTime.SpecifyKind(r.LastEnd, DateTimeKind.Utc))).ToList();
         }
 
+        /// <summary>Returns events the user is registered for, with each event's agenda count.</summary>
         public async Task<List<AgendaEventOptionDto>> GetAgendaEventsAsync(Guid userId)
         {
-            // Fetch registrations and events
             var events = await _db.Registrations.AsNoTracking()
                 .Where(r => r.UserId == userId)
                 .Select(r => new { r.EventId, r.Event.Title, r.Event.StartDate, r.Event.EndDate })
@@ -84,9 +87,6 @@ namespace EventPlatform.Infrastructure.Services
                 .ThenBy(e => e.EventId)
                 .ToListAsync();
 
-            // Fetch agenda items count for this user
-            //Instead of fetching session from _db we have already include session in agenda item so we can use that to get event id and count of agenda items for each event
-
             var agendaItemCounts = await _db.AgendaItems.AsNoTracking()
                 .Where(a => a.UserId == userId)
                 .GroupBy(a => a.Session.EventId)
@@ -95,7 +95,6 @@ namespace EventPlatform.Infrastructure.Services
 
             var countDict = agendaItemCounts.ToDictionary(x => x.EventId, x => x.Count);
 
-            // Build result DTOs
             return events.Select(e => new AgendaEventOptionDto(
                 e.EventId,
                 e.Title,
@@ -105,11 +104,11 @@ namespace EventPlatform.Infrastructure.Services
             )).ToList();
         }
 
+        /// <summary>Adds a session to the user's agenda or restores its previously removed entry.</summary>
         public async Task<SessionSaveResponseDto> AddToAgendaAsync(Guid sessionId, Guid userId)
         {
             await SessionAccess.EnsureCanSaveSessionAsync(_db, sessionId, userId);
 
-            // Check including soft-deleted rows (IgnoreQueryFilters)
             var existing = await _db.AgendaItems
                 .IgnoreQueryFilters()
                 .FirstOrDefaultAsync(a => a.UserId == userId && a.SessionId == sessionId);
@@ -138,6 +137,7 @@ namespace EventPlatform.Infrastructure.Services
             return new SessionSaveResponseDto("Session added to your agenda.", count);
         }
 
+        /// <summary>Soft-deletes the user's agenda entry for a session, if present.</summary>
         public async Task<SessionSaveResponseDto> RemoveFromAgendaAsync(Guid sessionId, Guid userId)
         {
             var item = await _db.AgendaItems
@@ -154,6 +154,7 @@ namespace EventPlatform.Infrastructure.Services
             return new SessionSaveResponseDto("Session removed from your agenda.", count);
         }
 
+        /// <summary>Counts the user's active agenda entries, favorites, and registrations.</summary>
         public async Task<MyActivityCountsDto> GetMyActivityCountsAsync(Guid userId, CancellationToken ct = default)
         {
             // Awaited one after another on purpose: a DbContext instance does not support parallel queries.
@@ -165,11 +166,12 @@ namespace EventPlatform.Infrastructure.Services
             return new MyActivityCountsDto(agenda, favorites, registrations);
         }
 
+        /// <summary>Builds the user's active agenda query, optionally restricted to one event.</summary>
         private IQueryable<AgendaItem> UserAgenda(Guid userId, Guid? eventId) =>
             _db.AgendaItems.AsNoTracking()
                 .Where(a => a.UserId == userId && (eventId == null || a.Session.EventId == eventId));
 
-        // The soft-delete filter excludes removed rows, so this matches the counts on the session list
+        /// <summary>Counts active agenda entries for the session.</summary>
         private Task<int> AgendaCountAsync(Guid sessionId) =>
             _db.AgendaItems.CountAsync(a => a.SessionId == sessionId);
     }

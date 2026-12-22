@@ -13,15 +13,19 @@
     loaded: false
 };
 
+// Return the date keys for all agenda days.
 const dayList = () => agendaState.days.map(d => d.date);
 
+// Route day and event selections through the dashboard URL when available.
 window.agendaUrl = {
     day: d => window.goToAgendaDay ? goToAgendaDay(d) : selectDay(d, { manual: true }),
     event: id => window.goToAgendaEvent ? goToAgendaEvent(id) : setAgendaEvent(id)
 };
+// Keep the agenda URL synchronized with the selected event and manually chosen day.
 const syncAgendaViewUrl = () => window.syncAgendaUrl &&
     syncAgendaUrl(agendaState.eventId, agendaState.autoPicked ? '' : (agendaState.activeDay || ''));
 
+// Mark the agenda as unloaded and display a readable load error.
 function showAgendaError(err) {
     agendaState.loaded = false;
     const el = document.getElementById('agenda-results') || document.getElementById('agenda-list');
@@ -29,22 +33,26 @@ function showAgendaError(err) {
 }
 
 // called by the dashboard when another section opens, so the next visit does a full load
+// Stop hidden-section refreshes and force a full agenda reload on the next visit.
 function resetAgendaView() {
     clearInterval(agendaState.timer);   // no need to keep re-rendering badges on a hidden section
     agendaState.loaded = false;
 }
 
 // ---------- API ----------
+// Load events that contain sessions available in the attendee's agenda.
 async function loadAgendaEventDetails() {
     agendaState.events = await apiFetch('/api/agenda/events');
 }
 
+// Fetch the day summaries, optionally filtered to one event.
 const fetchDays = eventId => {
     const q = new URLSearchParams({ tzOffset: -new Date().getTimezoneOffset() });
     if (eventId) q.set('eventId', eventId);
     return apiFetch(`/api/agenda/days?${q}`);
 };
 
+// Fetch agenda sessions falling within one local calendar day.
 const fetchDay = (day, eventId) => {
     const { from, to } = dayRange(day);
     const q = new URLSearchParams({ from, to });
@@ -52,6 +60,7 @@ const fetchDay = (day, eventId) => {
     return apiFetch(`/api/agenda?${q}`);
 };
 
+// Update the overall agenda count when viewing all events.
 function updateAgendaStat() {
     const st = agendaState;
     if (!st.eventId) {
@@ -59,13 +68,16 @@ function updateAgendaStat() {
     }
 }
 
+// Refresh the available agenda-day summaries and their stat card.
 async function loadDays() {
     agendaState.days = await fetchDays(agendaState.eventId);
     updateAgendaStat();
 }
 
+// Compare API snapshots to avoid unnecessary rerendering.
 const sameData = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+// Convert a local day key into an ISO range spanning that calendar day.
 function dayRange(day) {
     const from = dayToDate(day);                      // local midnight
     const to = new Date(from); to.setDate(to.getDate() + 1);
@@ -73,6 +85,7 @@ function dayRange(day) {
 }
 
 // ---------- Flow ----------
+// Load agenda events and days, select the requested or nearest available day, and start refreshes.
 async function loadMyAgenda({ eventId = '', day = '' } = {}) {
     const container = document.getElementById('agenda-list');
     if (!container) return;
@@ -107,6 +120,7 @@ async function loadMyAgenda({ eventId = '', day = '' } = {}) {
 }
 
 // URL -> view. Called on first load, refresh and Back/Forward.
+// Apply URL-selected agenda state, loading the full view only when needed.
 async function applyAgendaRoute({ eventId = '', day = '' } = {}) {
     const st = agendaState;
     // Opening the agenda (first visit, refresh, or coming back from another section):
@@ -123,6 +137,7 @@ async function applyAgendaRoute({ eventId = '', day = '' } = {}) {
     if (!day && !st.autoPicked && st.days.length) return selectDay(pickDefaultDay(dayList()));   // Back to a URL without a day
 }
 
+// Select a day, show cached sessions immediately, then refresh its data from the API.
 async function selectDay(day, { manual = false, refreshDays = manual } = {}) {
     const st = agendaState;
     const eventId = st.eventId;
@@ -158,6 +173,7 @@ async function selectDay(day, { manual = false, refreshDays = manual } = {}) {
     }
 }
 
+// Change the selected event and choose the requested or nearest day with sessions.
 async function setAgendaEvent(id, { day = '' } = {}) {
     const st = agendaState;
     st.eventId = id || '';
@@ -173,6 +189,7 @@ async function setAgendaEvent(id, { day = '' } = {}) {
     } catch (err) { st.loadingDay = false; showAgendaError(err); }
 }
 
+// Reload day summaries and select today's day or the nearest available alternative.
 async function goToDefaultDay() {           // "Today" button, now server-driven
     const st = agendaState;
     st.cache.clear();
@@ -182,6 +199,7 @@ async function goToDefaultDay() {           // "Today" button, now server-driven
 }
 
 // call this after the DELETE succeeds (replaces the old local-filter code)
+// Refresh agenda summaries and the active day's sessions after a removal or update.
 async function refreshAgenda() {
     const st = agendaState;
     st.cache.clear();
@@ -192,6 +210,7 @@ async function refreshAgenda() {
     } catch (err) { showAgendaError(err); }
 }
 
+// Persist the completed-session visibility preference and rerender the agenda.
 function toggleHideCompleted(checked) {
     agendaState.hideCompleted = checked;
     try { localStorage.setItem('agenda-hide-completed', checked ? '1' : '0'); } catch { }
@@ -199,6 +218,7 @@ function toggleHideCompleted(checked) {
 }
 
 // ---------- Rendering ----------
+// Render event/day filters, day tabs, and the active-day summary controls.
 function renderControls() {
     const el = document.getElementById('agenda-controls');
     if (!el) return;
@@ -279,6 +299,7 @@ function renderControls() {
     }
 }
 
+// Render agenda session cards, handling empty days and the completed-session filter.
 function renderResults() {
     const el = document.getElementById('agenda-results');
     if (!el) return;
@@ -351,6 +372,7 @@ function renderResults() {
 
 
 
+// Remove a session from the attendee's agenda and refresh the current view.
 async function removeFromAgenda(sessionId, itemId) {
     try {
         await apiFetch(`/api/agenda/${sessionId}`, { method: 'DELETE' });
@@ -371,12 +393,15 @@ async function removeFromAgenda(sessionId, itemId) {
 
 
 const favState = { events: [], eventId: '', total: 0, reqId: 0, filterKey: '' };
+// Route the favorite event filter through attendee URL state when available.
 window.favUrl = { event: id => window.goToFavoriteEvent ? goToFavoriteEvent(id) : setFavoriteEvent(id) };
 
+// Apply the URL's favorites event filter by loading the corresponding list.
 async function applyFavoritesRoute({ eventId = '' } = {}) {
     return loadMyFavorites({ eventId });
 }
 
+// Initialize the favorites filter and result containers before fetching data.
 async function loadMyFavorites({ eventId = '' } = {}) {
     const container = document.getElementById('favorites-list');
     if (!container) return;
@@ -388,6 +413,7 @@ async function loadMyFavorites({ eventId = '' } = {}) {
     await fetchFavorites();
 }
 
+// Fetch favorite sessions, handle a stale event filter, and render the results.
 async function fetchFavorites() {
     const st = favState;
     const myReq = ++st.reqId;                 // ignore stale responses on fast clicks
@@ -418,6 +444,7 @@ async function fetchFavorites() {
     }
 }
 
+// Change the selected favorite event and refresh the result list.
 function setFavoriteEvent(id) {
     favState.eventId = id || '';
     const results = document.getElementById('fav-results');
@@ -425,6 +452,7 @@ function setFavoriteEvent(id) {
     return fetchFavorites();
 }
 
+// Render the event selector and filtered-result count for favorites.
 function renderFavFilter(shown) {
     const el = document.getElementById('fav-filter');
     if (!el) return;
@@ -448,6 +476,7 @@ function renderFavFilter(shown) {
     </div>`;
 }
 
+// Render favorite session cards or the empty-state prompt.
 function renderFavorites(items) {
     const el = document.getElementById('fav-results');
     if (!el) return;
@@ -481,6 +510,7 @@ function renderFavorites(items) {
     </div>`).join('');
 }
 
+// Remove one favorite and refresh the current filter and count.
 async function removeFavorite(sessionId, itemId) {
     try {
         await apiFetch(`/api/favorites/${sessionId}`, { method: 'DELETE' });

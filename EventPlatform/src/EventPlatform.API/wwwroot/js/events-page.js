@@ -18,6 +18,7 @@
         sections: {
             '': {
                 schema: SCHEMA,
+                // Load the public upcoming-event list and keep the URL aligned with any page fallback.
                 render: async function (state) {
                     await loadEvents(state.page, Number(state.size), 'upcoming', '', { onEmptyPageFallback: true });
 
@@ -30,9 +31,12 @@
         },
     });
 
+    // Route pagination changes through the public-events URL state.
     window.goToEventsPage = function (page) { return eventsPage.update({ page: page }); };
+    // Change the public-events page size and reset to the first page.
     window.setEventsPageSize = function (size) { return eventsPage.update({ size: String(size), page: 1 }); };
 
+    // Initialize public-page navigation, notifications, and URL-driven event loading.
     document.addEventListener('DOMContentLoaded', function () {
         Router.renderNavAuth();
         NotificationBell.init();

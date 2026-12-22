@@ -24,6 +24,7 @@ namespace EventPlatform.Infrastructure.Services
         private readonly IConfiguration _config;
         private readonly INotificationService _notifications;
 
+        /// <summary>Initializes authentication operations with persistence, configuration, and notifications.</summary>
         public AuthService(AppDbContext db, IConfiguration config, INotificationService notifications)
         {
             _db = db;
@@ -31,7 +32,7 @@ namespace EventPlatform.Infrastructure.Services
             _notifications = notifications;
         }
 
-        //Register
+        /// <summary>Creates an account and returns its access and refresh tokens.</summary>
         public async Task<(AuthResponseDto response, string refreshToken)> RegisterAsync(RegisterDto dto)
         {
             var email = dto.Email.Trim().ToLowerInvariant();
@@ -60,7 +61,7 @@ namespace EventPlatform.Infrastructure.Services
             return await GenerateTokensAsync(user);
         }
 
-        //Login 
+        /// <summary>Validates credentials and returns a new access and refresh token pair.</summary>
         public async Task<(AuthResponseDto response, string refreshToken)> LoginAsync(LoginDto dto)
         {
             var email = dto.Email.Trim().ToLower();
@@ -79,7 +80,7 @@ namespace EventPlatform.Infrastructure.Services
             return await GenerateTokensAsync(user);
         }
 
-        // ── Refresh with rotation + reuse detection ───────────────
+        /// <summary>Validates and rotates a refresh token, revoking expired matching sessions.</summary>
         public async Task<(AuthResponseDto response, string newRefreshToken)> RefreshTokenAsync(
             string refreshToken)
         {
@@ -116,13 +117,13 @@ namespace EventPlatform.Infrastructure.Services
             return await GenerateTokensAsync(user);
         }
 
-        // ── Revoke on logout ──────────────────────────────────────
+        /// <summary>Revokes the session associated with a refresh token when it exists.</summary>
         public async Task RevokeRefreshTokenAsync(string refreshToken)
         {
             var user = await _db.Users
                 .FirstOrDefaultAsync(u => u.RefreshToken == refreshToken);
 
-            if (user == null) return; // already revoked or invalid — safe no-op
+            if (user == null) return;
 
             user.RefreshToken = null;
             user.RefreshTokenExpiry = null;
@@ -130,7 +131,7 @@ namespace EventPlatform.Infrastructure.Services
             await _db.SaveChangesAsync();
         }
 
-        // ── Core token generation (used by all 3 flows) ───────────
+        /// <summary>Creates a signed access token and persists a newly rotated refresh token.</summary>
         private async Task<(AuthResponseDto response, string refreshToken)> GenerateTokensAsync(
             User user)
         {
@@ -172,7 +173,6 @@ namespace EventPlatform.Infrastructure.Services
             user.LastModified = DateTime.UtcNow;
             await _db.SaveChangesAsync();
 
-            // Response DTO — refresh token NOT included here
             var response = new AuthResponseDto
             {
                 AccessToken = accessToken,
@@ -185,6 +185,7 @@ namespace EventPlatform.Infrastructure.Services
             return (response, refreshToken);
         }
 
+        /// <summary>Generates a cryptographically random refresh token.</summary>
         private static string GenerateRefreshToken()
         {
             var bytes = RandomNumberGenerator.GetBytes(64);

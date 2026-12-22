@@ -12,6 +12,7 @@ namespace EventPlatform.Infrastructure.Data
 {
     public class AppDbContext : DbContext
     {
+        /// <summary>Initializes the context with the configured database options.</summary>
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
         public DbSet<User> Users => Set<User>();
@@ -24,6 +25,7 @@ namespace EventPlatform.Infrastructure.Data
         public DbSet<Notification> Notifications => Set<Notification>();
         public DbSet<SessionAnalyticsRow> SessionAnalytics => Set<SessionAnalyticsRow>();
 
+        /// <summary>Configures entity mappings, relationships, and global query filters.</summary>
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
@@ -47,7 +49,6 @@ namespace EventPlatform.Infrastructure.Data
             modelBuilder.Entity<Notification>()
                 .HasQueryFilter(n => !n.IsDeleted);
 
-            //User
             modelBuilder.Entity<User>(e =>
             {
                 e.HasKey(u => u.Id);
@@ -57,14 +58,12 @@ namespace EventPlatform.Infrastructure.Data
                 e.Property(u => u.Email).HasMaxLength(150).IsRequired();
             });
 
-            //Event
             modelBuilder.Entity<Event>(e =>
             {
                 e.HasKey(ev => ev.Id);
                 e.Property(ev => ev.Title).HasMaxLength(200).IsRequired();
             });
 
-            //Speaker
             modelBuilder.Entity<Speaker>(e =>
             {
                 e.HasKey(s => s.Id);
@@ -74,7 +73,6 @@ namespace EventPlatform.Infrastructure.Data
                  .OnDelete(DeleteBehavior.Cascade);
             });
 
-            //Session 
             modelBuilder.Entity<Session>(e =>
             {
                 e.HasKey(s => s.Id);
@@ -90,7 +88,6 @@ namespace EventPlatform.Infrastructure.Data
                  .OnDelete(DeleteBehavior.SetNull);
             });
 
-            //Registration
             modelBuilder.Entity<Registration>(e =>
             {
                 e.HasKey(r => r.Id);
@@ -105,7 +102,6 @@ namespace EventPlatform.Infrastructure.Data
                  .OnDelete(DeleteBehavior.Cascade);
             });
 
-            //AgendaItem
             modelBuilder.Entity<AgendaItem>(e =>
             {
                 e.HasKey(a => a.Id);
@@ -120,7 +116,6 @@ namespace EventPlatform.Infrastructure.Data
                  .OnDelete(DeleteBehavior.Cascade);
             });
 
-            //Favorite
             modelBuilder.Entity<Favorite>(e =>
             {
                 e.HasKey(f => f.Id);
@@ -135,7 +130,6 @@ namespace EventPlatform.Infrastructure.Data
                  .OnDelete(DeleteBehavior.Cascade);
             });
 
-            //Notification
             modelBuilder.Entity<Notification>(e =>
             {
                 e.HasKey(n => n.Id);
@@ -146,9 +140,7 @@ namespace EventPlatform.Infrastructure.Data
                  .OnDelete(DeleteBehavior.Cascade);
             });
 
-            //SessionAnalytics (PostgreSQL view, read-only)
-            // Note: the global soft-delete filters do NOT apply to this entity.
-            // The view SQL itself filters IsDeleted on every table it reads.
+            // This read-only view applies soft-delete filtering in its SQL definition.
             modelBuilder.Entity<SessionAnalyticsRow>(e =>
             {
                 e.HasNoKey();

@@ -19,17 +19,18 @@ namespace EventPlatform.Infrastructure.Services
         private readonly AppDbContext _db;
         private readonly IRealtimePublisher _realtime;
 
+        /// <summary>Initializes favorite operations with persistence and realtime publishing.</summary>
         public FavoriteService(AppDbContext db, IRealtimePublisher realtime)
         {
             _db = db;
             _realtime = realtime;
         }
 
+        /// <summary>Returns the user's favorite sessions and event filter options.</summary>
         public async Task<FavoritesResponseDto> GetMyFavoritesAsync(Guid userId, Guid? eventId)
         {
             var mine = _db.Favorites.AsNoTracking().Where(f => f.UserId == userId);
 
-            // Dropdown options: always built from ALL of the user's favorites, ordered by the event's first favorited session
             var eventRows = await mine
                 .GroupBy(f => new { f.Session.EventId, f.Session.Event.Title })
                 .Select(g => new
@@ -44,12 +45,11 @@ namespace EventPlatform.Infrastructure.Services
                 .ThenBy(x => x.Id)
                 .ToListAsync();
 
-            // Items: optionally filtered. No Include() needed, Select() projects only what it uses
             var items = await mine
                 .Where(f => eventId == null || f.Session.EventId == eventId)
                 .OrderBy(f => f.Session.StartTime)
                 .ThenBy(f => f.Session.Title)
-                .ThenBy(f => f.CreatedAt)     // same time and title: the order they were favorited
+                .ThenBy(f => f.CreatedAt)
                 .ThenBy(f => f.Id)
                 .Select(f => new FavoriteResponseDto
                 {
@@ -73,6 +73,7 @@ namespace EventPlatform.Infrastructure.Services
             };
         }
 
+        /// <summary>Adds a session to the user's favorites or restores its removed entry.</summary>
         public async Task<SessionSaveResponseDto> AddFavoriteAsync(Guid sessionId, Guid userId)
         {
             await SessionAccess.EnsureCanSaveSessionAsync(_db, sessionId, userId);
@@ -101,6 +102,7 @@ namespace EventPlatform.Infrastructure.Services
             return new SessionSaveResponseDto("Session added to favorites.", count);
         }
 
+        /// <summary>Soft-deletes the user's favorite entry for a session, if present.</summary>
         public async Task<SessionSaveResponseDto> RemoveFavoriteAsync(Guid sessionId, Guid userId)
         {
             var fav = await _db.Favorites
@@ -117,6 +119,7 @@ namespace EventPlatform.Infrastructure.Services
             return new SessionSaveResponseDto("Session removed from favorites.", count);
         }
 
+        /// <summary>Counts active favorites for the session.</summary>
         private Task<int> FavoriteCountAsync(Guid sessionId) =>
             _db.Favorites.CountAsync(f => f.SessionId == sessionId);
     }

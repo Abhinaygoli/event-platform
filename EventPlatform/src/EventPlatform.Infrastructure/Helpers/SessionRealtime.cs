@@ -12,7 +12,7 @@ namespace EventPlatform.Infrastructure.Helpers
 {
     public static class SessionRealtime
     {
-        // Best-effort: a live-count push must never fail the user's agenda/favorite action
+        /// <summary>Publishes updated session counts and the user's agenda or favorite change.</summary>
         public static async Task PushCountsAsync(AppDbContext db, IRealtimePublisher realtime,
              Guid sessionId, int? agendaCount, int? favoriteCount, Guid userId, bool added)
         {
@@ -22,7 +22,6 @@ namespace EventPlatform.Infrastructure.Helpers
                 if (eventId != Guid.Empty)
                     await realtime.PushSessionCountsAsync(eventId, new SessionCountsDto(sessionId, agendaCount, favoriteCount));
 
-                // the same user's other tabs and devices
                 await realtime.PushMyListChangedAsync(userId, agendaCount.HasValue ? "agenda" : "favorite", sessionId, added);
             }
             catch { /* best-effort */ }

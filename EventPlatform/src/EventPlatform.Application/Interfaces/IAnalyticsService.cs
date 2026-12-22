@@ -9,6 +9,7 @@ namespace EventPlatform.Application.Interfaces
 {
     public interface IAnalyticsService
     {
+        /// <summary>Gets event analytics and registration trends for the requested period.</summary>
         /// <param name="eventId">Optional. Null = all events.</param>
         /// <param name="days">Trend window in days. Clamped to 7..90.</param>
         /// <param name="tzOffsetMinutes">

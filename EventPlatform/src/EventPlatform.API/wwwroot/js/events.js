@@ -4,12 +4,14 @@ let currentEventsStatus = '';
 let currentEventsSearchKey = '';
 let currentEventsPageSize = 12;
 
+// Extract and decode the event ID from an event-detail URL.
 function getCurrentEventId() {
     const m = location.pathname.match(/^\/events\/([^/]+)/i);
     return m ? decodeURIComponent(m[1]) : null;
 }
 
 // ── Load and render all events ────────────────────────────────
+// Fetch one public event page, render its cards, and wire pagination.
 async function loadEvents(page = 1, pageSize = 12, status, searchKey, opts = {}) {
     const grid = document.getElementById('events-grid');
     if (!grid) return;
@@ -43,6 +45,7 @@ async function loadEvents(page = 1, pageSize = 12, status, searchKey, opts = {})
     }
 }
 
+// Render event cards or the appropriate empty state into the supplied container.
 function renderEvents(events, container) {
     if (!events.length) {
         if (container.id == "events-grid" && currentEventsSearchKey) {
@@ -140,11 +143,13 @@ function renderEvents(events, container) {
     </div>
      `).join('');
   }
+// Return the active admin event tab, defaulting to the live-events tab.
 function getActiveAdminEventTab() {
     const t = document.querySelector('.admin-event-tab.active');
     return t ? t.dataset.tab : 'live';
 }
 
+// Adapt the confirmation modal callbacks to a promise-based boolean result.
 function confirmModalAsync(options) {
     return new Promise((resolve) => {
         showConfirmModal({
@@ -156,6 +161,7 @@ function confirmModalAsync(options) {
 }
 
   // ── Admin: open edit event modal (pre-filled) ─────────────────
+// Populate the event editor, preserve original values, and apply status-based locks.
 function openEditEvent(event) {
     const isLive = event.status.toLowerCase() === 'live';
     const isPast = event.status.toLowerCase() === 'completed';
@@ -202,6 +208,7 @@ function openEditEvent(event) {
     updateEditEventSaveButton();
 }
 
+// Compare the current event form values with the values loaded into the modal.
 function hasEditEventChanges() {
     const modal = document.getElementById('edit-event-modal');
     return document.getElementById('edit-ev-title').value.trim() !== modal.dataset.originalTitle ||
@@ -212,6 +219,7 @@ function hasEditEventChanges() {
         document.getElementById('edit-ev-end').value !== modal.dataset.originalEndInput;
 }
 
+// Enable the save button only when the event form contains changes.
 function updateEditEventSaveButton() {
     const button = document.getElementById('edit-event-btn');
     if (button) button.disabled = !hasEditEventChanges();
@@ -219,7 +227,7 @@ function updateEditEventSaveButton() {
 
 // ── Admin: create event form ──────────────────────────────────
 
-// Builds the DTO from the current form fields.
+// Build the event edit API payload from the current form fields.
 function buildEventEditDto() {
     return {
         title: document.getElementById('edit-ev-title').value.trim(),
@@ -232,7 +240,7 @@ function buildEventEditDto() {
     };
 }
 
-// Runs all the pre-save guards. Returns true if the save should proceed.
+// Validate date changes against event status and confirm saves for events starting soon.
 async function runEventEditGuards({ newStartUtc, newEndUtc, originalStartDate, originalEndDate, isPublicEventsPage, currentActiveTab }) {
     const originalStart = new Date(originalStartDate);
     const originalEnd = new Date(originalEndDate);
@@ -275,9 +283,7 @@ async function runEventEditGuards({ newStartUtc, newEndUtc, originalStartDate, o
     return true;
 }
 
-// Everything that happens once a save succeeds: figure out where the event
-// landed and update the UI accordingly. Shared by the first attempt and the
-// force-resolve retry, since the navigation logic is identical either way.
+// Refresh after a successful save and offer navigation if the event moved elsewhere.
 async function handleEventSaveSuccess(reloadSessions, updatedEvent, { newStartUtc, newEndUtc, originalStartDate, originalEndDate, isPublicEventsPage }) {
     showToast('Event updated!');
     closeModal('edit-event-modal');
@@ -343,7 +349,7 @@ async function handleEventSaveSuccess(reloadSessions, updatedEvent, { newStartUt
         onEmptyPageFallback: true
     });
 
-    if (hidden) {                                             // NEW
+    if (hidden) {
         showHiddenBySearchToast(updatedEvent.id, 'updated', activeTab, targetPage);
         return;
     }
@@ -361,6 +367,7 @@ async function handleEventSaveSuccess(reloadSessions, updatedEvent, { newStartUt
 }
 
 // ---- Main handler ----
+// Validate, save, and reconcile event edits, including session-conflict resolution.
 async function handleEditEvent(e) {
     e.preventDefault();
     const btn = document.getElementById('edit-event-btn');
@@ -470,6 +477,7 @@ async function handleEditEvent(e) {
     }
 }
 
+// Validate and create an event, then refresh the relevant admin event list.
 async function handleCreateEvent(e) {
     e.preventDefault();
     const btn = document.getElementById('create-event-btn');
@@ -521,7 +529,7 @@ async function handleCreateEvent(e) {
         try {
             const loc = await apiFetch(`/api/events/locate?eventId=${result.id}&status=${activeTab}&pageSize=${currentEventsPageSize}&searchKey=${encodeURIComponent(currentEventsSearchKey || '')}`);
             targetPage = loc.page;
-            hidden = loc.matchesSearch === false;             // NEW
+            hidden = loc.matchesSearch === false;
         } catch (_) {
             // non-fatal — toast will just be less specific
         }
@@ -532,7 +540,7 @@ async function handleCreateEvent(e) {
         loadEvents(currentEventsPage, currentEventsPageSize, currentEventsStatus, currentEventsSearchKey, {
             onEmptyPageFallback: true
         });
-        if (hidden) {                                         // NEW
+        if (hidden) {
             showHiddenBySearchToast(result.id, 'created', activeTab, targetPage);
             return;
         }
@@ -558,6 +566,7 @@ async function handleCreateEvent(e) {
 }
 
 // ── Admin: delete event ───────────────────────────────────────
+// Confirm event deletion, remove its card, and reload the affected page.
 async function deleteEvent(id, containerId) {
     // Show professional confirmation modal using the same pattern as sessions
     await showDeleteConfirm('Event', async () => {
@@ -610,6 +619,7 @@ async function deleteEvent(id, containerId) {
 }
 
 // ── Attendee: register/unregister for event ───────────────────
+// Register or unregister the attendee and update the visible event details.
 async function toggleEventRegistration(eventId, isRegistered) {
     const btn = document.getElementById(`reg-btn-${eventId}`);
     if (btn) { btn.classList.add('btn-loading'); btn.disabled = true; }
@@ -638,6 +648,7 @@ async function toggleEventRegistration(eventId, isRegistered) {
     }
 }
 
+// Update a public event card's registration button, badge, and attendee count.
 function setRegistrationUi(eventId, registered, count) {
     const card = document.querySelector(`.event-card[data-event-id="${eventId}"]`);
     if (!card) return;
@@ -665,11 +676,13 @@ function setRegistrationUi(eventId, registered, count) {
     if (countEl && typeof count === 'number') countEl.textContent = `👥 ${count} registered`;
 }
 
+// Fetch an event's details and render them on the event-detail page.
 async function loadEventDetails(id) {
     const ev = await apiFetch(`/api/events/${id}`);
     renderEventDetail(ev);
 }
 
+// Render event details and role-specific actions into the detail page.
 function renderEventDetail(ev) {
     const el = document.getElementById('event-detail');
     if (!el) return;
@@ -716,6 +729,7 @@ function renderEventDetail(ev) {
 
 }
 
+// Classify an event by comparing its start and end dates with the current time.
 function getEventCategory(event) {
     const today = new Date();
     const start = new Date(event.startDate);
@@ -729,6 +743,7 @@ function getEventCategory(event) {
     return "past";
 }
 
+// Determine whether event registration remains open based on its end date.
 function canRegisterForEvent(ev) {
     const now = new Date();
     const start = new Date(ev.startDate);
@@ -738,6 +753,7 @@ function canRegisterForEvent(ev) {
         return false;
     return true;
 }
+// Render the attendee registration state appropriate to the event's status.
 function renderAttendeeEventAction(ev) {
     const status = getActiveTabByDates(ev.startDate, ev.endDate);
 
@@ -760,6 +776,7 @@ function renderAttendeeEventAction(ev) {
     return `<span class="event-completed-badge">✓ Event Completed</span>`;
 }
 
+// Render the admin status badge, edit action, and announcement control.
 function renderAdminEventActions(ev) {
     const status = getActiveTabByDates(ev.startDate, ev.endDate);
 
@@ -788,6 +805,7 @@ function renderAdminEventActions(ev) {
       </div>`;
 }
 
+// Validate required event fields and ensure the end date follows the start date.
 function validateEventForm(title, startDate, endDate, location, description) {
 
     const missingFields = [];
@@ -854,6 +872,7 @@ function validateEventForm(title, startDate, endDate, location, description) {
 }
 
 // the event exists, but the search text hides it: say so, and offer to clear the search and open it
+// Explain that an event is hidden by the current search and offer to view it.
 function showHiddenBySearchToast(eventId, verb, tab, page) {
     showToast(`Event ${verb}, but it doesn't match your search "${currentEventsSearchKey}".`, 'info', {
         actionLabel: 'Clear search & view',
@@ -862,6 +881,7 @@ function showHiddenBySearchToast(eventId, verb, tab, page) {
 }
 
 // ── Navigate to event with smart location tracking ───────────
+// Locate an event in its status/search results, navigate to it, and highlight its card.
 async function jumpToEvent(eventId, tab, pageSize = currentEventsPageSize || 12, knownPage = null, clearSearch = false) {
     try {
         let page = knownPage;
@@ -893,6 +913,7 @@ async function jumpToEvent(eventId, tab, pageSize = currentEventsPageSize || 12,
 
 // Removes an event card, refreshes the current page (with empty-page fallback),
 // and — if the event moved to a different tab — offers a "View it" toast.
+// Reconcile the current event list after an event moves to another status tab.
 async function handleEventLeftCurrentTab(eventId, newTab, newTabLabel, toastVerb = 'moved to') {
     document.querySelector(`[data-event-id="${eventId}"]`)?.remove();
 
@@ -915,7 +936,7 @@ async function handleEventLeftCurrentTab(eventId, newTab, newTabLabel, toastVerb
     await loadAdminDashboard(currentEventsPage,currentEventsPageSize,currentEventsStatus,currentEventsSearchKey,{ onEmptyPageFallback: true });
 
     if (sameTab) return;
-    if (hidden) {                                         // NEW
+    if (hidden) {
         showHiddenBySearchToast(eventId, 'moved', newTab, targetPage);
         return;
     }
@@ -930,6 +951,7 @@ async function handleEventLeftCurrentTab(eventId, newTab, newTabLabel, toastVerb
 }
 
 // ── Highlight helper ──────────────────────────────────────────
+// Scroll to an event card and briefly highlight it.
 function highlightEventRow(eventId) {
     const row = document.querySelector(`[data-event-id="${eventId}"]`);
     if (!row) return;
@@ -940,6 +962,7 @@ function highlightEventRow(eventId) {
 }
 
 // ── Admin Dashboard: Load events with full pagination ────────
+// Fetch and render the admin event page, statistics, and pagination controls.
 async function loadAdminDashboard(page = 1, pageSize = 12, status, searchKey) {
     const grid = document.getElementById('admin-events-grid');
     if (!grid) return;
@@ -985,6 +1008,7 @@ async function loadAdminDashboard(page = 1, pageSize = 12, status, searchKey) {
 // ── Attendee Dashboard: My registered events ─────────────────
 const myEventsState = { page: 1, pageSize: 12, status: 'live', searchKey: '', reqId: 0 };
 
+// Load the attendee's registrations, ignoring stale requests and correcting invalid pages.
 async function loadMyEvents(opts = {}) {
     const grid = document.getElementById('my-events-grid');
     if (!grid) return;
@@ -1038,6 +1062,7 @@ async function loadMyEvents(opts = {}) {
     }
 }
 
+// Build a card for one event registered by the current attendee.
 function myEventCard(ev) {
     const href = `/events/${encodeURIComponent(ev.id)}`;
     const past = myEventsState.status === 'past';
@@ -1062,6 +1087,7 @@ function myEventCard(ev) {
         </div>`;
 }
 
+// Build the empty message for the current My Events filters.
 function myEventsEmptyState() {
     const { status, searchKey } = myEventsState;
     document.getElementById("my-events-pagination").innerHTML = '';

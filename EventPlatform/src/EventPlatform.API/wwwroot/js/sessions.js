@@ -5,6 +5,7 @@ let currentSessionsEventId = '';
 let currentSessionsPageSize = 5;
 
 // ── Load sessions for an event ────────────────────────────────
+// Fetch one session page, render it, and synchronize pagination with the URL.
 async function loadSessionsForEvent(eventId, page = 1, status, pageSize = 5, opts = {}) {
     const container = document.getElementsByClassName('sessions-list')[0];
     const container1 = document.getElementById('sessions-list');
@@ -33,6 +34,7 @@ async function loadSessionsForEvent(eventId, page = 1, status, pageSize = 5, opt
 
         renderSessions(data.items, data.totalCount, data.attendeeCount, container, data.isRegistered);
         const urlDriven = typeof goToEventSessionsPage === 'function';
+        // Navigate through URL state when mounted, otherwise reload directly, then reveal the list.
         const navigateToPage = async (targetPage) => {
             if (urlDriven) {
                 await goToEventSessionsPage(targetPage);
@@ -60,6 +62,7 @@ async function loadSessionsForEvent(eventId, page = 1, status, pageSize = 5, opt
     }
 }
 
+// Render session cards, summary counts, and role-specific actions.
 function renderSessions(sessions, totalCount, attendeeCount, container, isRegistered = false) {
     if (!sessions.length) {
         // Update stat chips only if they exist (on event-detail page)
@@ -146,6 +149,7 @@ function renderSessions(sessions, totalCount, attendeeCount, container, isRegist
   `).join('');
 }
 
+// Render attendee save controls for active sessions or read-only saved-state chips.
 function attendeeSessionActions(s) {
     const open = s.status === 'Upcoming' || s.status === 'Live';
 
@@ -171,6 +175,7 @@ function attendeeSessionActions(s) {
     return chips ? `<div class="session-actions">${chips}</div>` : '';
 }
 
+// Set event date bounds on the create form and open the session modal.
 function openCreateSession() {
     const eventStartDate = document.getElementById('create-session-event-startDate').value;
     const eventEndDate = document.getElementById('create-session-event-endDate').value;
@@ -185,6 +190,7 @@ function openCreateSession() {
 }
 
 // ── Admin: open edit session modal (pre-filled) ───────────────
+// Populate the edit form, preserve original values, and lock fields by session status.
 function openEditSession(session, eventStartDate, eventEndDate) {
     let isPast = session.status === 'Completed' || session.status === 'Cancelled';
     let isLive = session.status === 'Live';
@@ -268,6 +274,7 @@ function openEditSession(session, eventStartDate, eventEndDate) {
     updateEditSessionSaveButton();
 }
 
+// Compare editable session fields with the original values saved on the modal.
 function hasEditSessionChanges() {
     const modal = document.getElementById('edit-session-modal');
     return document.getElementById('edit-s-title').value.trim() !== modal.dataset.originalTitle ||
@@ -280,12 +287,14 @@ function hasEditSessionChanges() {
         parseInt(document.getElementById('edit-s-capacity').value) !== parseInt(modal.dataset.originalCapacity);
 }
 
+// Enable the session save button only when the form has changed.
 function updateEditSessionSaveButton() {
     const button = document.getElementById('edit-session-btn');
     if (button) button.disabled = !hasEditSessionChanges();
 }
 
 // ── Admin: submit edit session form ──────────────────────────
+// Validate and save session changes, then refresh or locate the updated session.
 async function handleEditSession(e) {
     e.preventDefault();
     const btn = document.getElementById('edit-session-btn');
@@ -428,6 +437,7 @@ async function handleEditSession(e) {
 }
 
 // ── Admin: create session ─────────────────────────────────────
+// Validate and create a session, then refresh the current list and offer navigation.
 async function handleCreateSession(e) {
     e.preventDefault();
     const btn = document.getElementById('create-session-btn');
@@ -531,6 +541,7 @@ async function handleCreateSession(e) {
 }
 
 // ── Admin: delete session ─────────────────────────────────────
+// Confirm session deletion and reload the affected page with pagination fallback.
 async function deleteSession(id) {
     // Show professional confirmation modal instead of native alert
     await showDeleteConfirm('Session', async () => {
@@ -559,6 +570,7 @@ async function deleteSession(id) {
 
 // ── Admin: update session status ──────────────────────────────
 // Only shown for Upcoming sessions — options: Upcoming / Cancelled
+// Open the dates editor for live/upcoming transitions or apply other status changes.
 async function updateSessionStatus(session, status, eventId, eventStartDate, eventEndDate) {
     if (!status) return;
     // Prevent stale role from attempting admin actions
@@ -604,6 +616,7 @@ async function updateSessionStatus(session, status, eventId, eventStartDate, eve
 
 // ── Admin: submit edit session dates & change status ──────────
 // Called from the smaller dates-only modal for marking Upcoming
+// Validate the revised schedule, update status, and refresh the affected session list.
 async function handleEditSessionDates(e) {
     e.preventDefault();
     const btn = document.getElementById('dates-session-btn');
@@ -679,8 +692,7 @@ async function handleEditSessionDates(e) {
 }
 
 
-// Removes a session card, refreshes the current page (with empty-page fallback),
-// and — if the session moved to a different tab — offers a "View it" toast.
+// Remove the session card, refresh the current page, and offer navigation if its tab changed.
 async function handleSessionLeftCurrentTab(sessionId, newTab, newTabLabel, toastVerb = 'moved to') {
     document.getElementById(`session-${sessionId}`)?.remove();
 
@@ -719,6 +731,7 @@ async function handleSessionLeftCurrentTab(sessionId, newTab, newTabLabel, toast
 }
 
 // ── Attendee: toggle agenda ───────────────────────────────────
+// Add or remove a session from the attendee's agenda and update its controls.
 async function toggleAgenda(sessionId, isInAgenda) {
     const btn = document.getElementById(`agenda-btn-${sessionId}`);
     if (btn) { btn.classList.add('btn-loading'); btn.disabled = true; }
@@ -744,6 +757,7 @@ async function toggleAgenda(sessionId, isInAgenda) {
 }
 
 // ── Attendee: toggle favorite ─────────────────────────────────
+// Add or remove a session favorite and update its controls.
 async function toggleFavorite(sessionId, isFavorited) {
     const btn = document.getElementById(`fav-btn-${sessionId}`);
     if (btn) btn.disabled = true;
@@ -769,6 +783,7 @@ async function toggleFavorite(sessionId, isFavorited) {
 }
 
 // ── Load all speakers for dropdowns ──────────────────────────
+// Populate and initialize the speaker selectors used by session forms.
 async function loadSpeakersDropdown() {
     const createSessionsSelect = document.getElementById('s-speaker');
     const editSessionSelect = document.getElementById('edit-s-speaker');
@@ -800,7 +815,7 @@ async function loadSpeakersDropdown() {
     } catch { /* non-critical */ }
 }
 
-//Function to jump to a specific session after an update, even if it moved tabs or pages
+// Locate a session after an update and navigate to its current tab and page.
 async function jumpToSession(eventId, tab, sessionId, pageSize = currentSessionsPageSize || 5, knownPage = null) {
     try {
         let page = knownPage;
@@ -824,6 +839,7 @@ async function jumpToSession(eventId, tab, sessionId, pageSize = currentSessions
     }
 }
 
+// Locate a notification's session and navigate directly to its current list position.
 async function openSessionFromNotification(eventId, sessionId) {
     try {
         const size = currentSessionsPageSize || 5;
@@ -836,6 +852,7 @@ async function openSessionFromNotification(eventId, sessionId) {
 }
 
 // ── Highlight helper ──────────────────────────────────────────
+// Scroll to a session card and briefly highlight it.
 function highlightSessionRow(sessionId) {
     const row = document.querySelector(`[data-session-id="${sessionId}"]`);
     if (!row) return;
@@ -845,12 +862,14 @@ function highlightSessionRow(sessionId) {
     setTimeout(() => row.classList.remove('session-row-highlight'), 4000);
 }
 
+// Update an agenda or favorite count on a session card when a valid count is supplied.
 function setSessionCount(sessionId, kind, count) {
     const el = document.querySelector(`#session-${sessionId} [data-count="${kind}"]`);
     if (!el || typeof count !== 'number') return;     // ignore a missing count rather than showing garbage
     el.textContent = `${kind === 'agenda' ? '📋' : '❤️'} ${count}`;
 }
 
+// Update an agenda button's label, styling, and next toggle action.
 function setAgendaButtonUi(sessionId, saved) {
     const btn = document.getElementById(`agenda-btn-${sessionId}`);
     if (!btn) return;
@@ -860,6 +879,7 @@ function setAgendaButtonUi(sessionId, saved) {
     btn.setAttribute('onclick', `toggleAgenda('${sessionId}', ${saved})`);
 }
 
+// Update a favorite button's icon and next toggle action.
 function setFavoriteButtonUi(sessionId, saved) {
     const btn = document.getElementById(`fav-btn-${sessionId}`);
     if (!btn) return;
@@ -868,6 +888,7 @@ function setFavoriteButtonUi(sessionId, saved) {
 }
 
 //Validate session form fields
+// Validate required session fields and ensure the end time follows the start time.
 function validateSessionForm(title, speakerId, capacity, startTime, endTime, room) {
 
     const missingFields = [];
@@ -942,6 +963,7 @@ function validateSessionForm(title, speakerId, capacity, startTime, endTime, roo
     return true;
 }
 
+// Enforce status-dependent edit restrictions and validate editable session dates.
 async function runSessionEditGuards({ status, title, room, speakerId, capacity, newStartUtc, newEndUtc, originalTitle, originalRoom, originalSpeakerId, originalCapacity, originalStartTime, originalEndTime, eventStartDate, eventEndDate }) {
     const isPast = status === 'Completed' || status === 'Cancelled';
     const isLive = status === 'Live';
@@ -999,7 +1021,7 @@ async function runSessionEditGuards({ status, title, room, speakerId, capacity, 
 }
 
 
-// On close of 'edit-session-dates-modal' clear the target status
+// Clear the target status selection when the dates-only modal closes.
 document.getElementById('edit-session-dates-modal')?.addEventListener('close', () => {
     // Clear the target status select value to prevent accidental reuse, take the eventId and sessionId from the hidden inputs
     const eventId = document.getElementById('dates-event-id').value;
@@ -1010,7 +1032,7 @@ document.getElementById('edit-session-dates-modal')?.addEventListener('close', (
     }
 });
 
-// Trigger loading of sessions when the page is ready and an event ID is present in the URL for event-detail html page.
+// Load speaker choices on the event detail page when an admin opens it.
 document.addEventListener('DOMContentLoaded', () => {
     const eventId = getCurrentEventId();
     if (eventId && document.getElementById('sessions-list')) {

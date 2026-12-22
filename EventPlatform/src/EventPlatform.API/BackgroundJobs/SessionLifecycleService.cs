@@ -10,18 +10,20 @@ namespace EventPlatform.API.BackgroundJobs
     {
         private static readonly TimeSpan Tick = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan ReminderLead = TimeSpan.FromMinutes(15);
-        private static readonly TimeSpan MaxCatchUp = TimeSpan.FromMinutes(2);   // never replay old events
+        private static readonly TimeSpan MaxCatchUp = TimeSpan.FromMinutes(2);
 
         private readonly IServiceScopeFactory _scopes;
         private readonly IRealtimePublisher _realtime;
         private readonly ILogger<SessionLifecycleService> _logger;
         private DateTime _lastTick = DateTime.UtcNow;
 
+        /// <summary>Creates the periodic session lifecycle worker.</summary>
         public SessionLifecycleService(IServiceScopeFactory scopes, IRealtimePublisher realtime, ILogger<SessionLifecycleService> logger)
         {
             _scopes = scopes; _realtime = realtime; _logger = logger;
         }
 
+        /// <summary>Runs lifecycle checks on a fixed interval until the service is stopped.</summary>
         protected override async Task ExecuteAsync(CancellationToken ct)
         {
             using var timer = new PeriodicTimer(Tick);
@@ -36,12 +38,14 @@ namespace EventPlatform.API.BackgroundJobs
                     }
                 }
             }
-            catch (OperationCanceledException) { /* shutting down */ }
+            catch (OperationCanceledException) { }
         }
 
+        /// <summary>Sends reminders and publishes updates for sessions that changed time state.</summary>
         private async Task RunOnceAsync(CancellationToken ct)
         {
             var now = DateTime.UtcNow;
+            // Limit catch-up to avoid replaying notifications for sessions missed during a long pause.
             var from = _lastTick > now - MaxCatchUp ? _lastTick : now - MaxCatchUp;
             _lastTick = now;
 
@@ -49,7 +53,6 @@ namespace EventPlatform.API.BackgroundJobs
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var notifications = scope.ServiceProvider.GetRequiredService<INotificationService>();
 
-            // 1) Starting in ~15 minutes -> reminder
             var remFrom = from + ReminderLead;
             var remTo = now + ReminderLead;
             var reminders = await db.Sessions.AsNoTracking()
@@ -64,7 +67,6 @@ namespace EventPlatform.API.BackgroundJobs
                     $"Session \"{s.Title}\" starts in {(int)ReminderLead.TotalMinutes} minutes{where}.");
             }
 
-            // 2) Just started -> "now live" + refresh open pages
             var started = await db.Sessions.AsNoTracking()
                 .Where(s => s.Status != SessionStatus.Cancelled
                          && s.StartTime > from && s.StartTime <= now && s.EndTime > now)
@@ -79,7 +81,6 @@ namespace EventPlatform.API.BackgroundJobs
                 await _realtime.PushSessionsChangedAsync(s.EventId, s.Id, "upcoming", "live");
             }
 
-            // 3) Just ended -> refresh open pages (event page viewers + the speaker's My Sessions). No notification.
             var ended = await db.Sessions.AsNoTracking()
                 .Where(s => s.Status != SessionStatus.Cancelled && s.EndTime > from && s.EndTime <= now)
                 .Select(s => new { s.Id, s.EventId, SpeakerUserId = s.Speaker != null ? (Guid?)s.Speaker.UserId : null })

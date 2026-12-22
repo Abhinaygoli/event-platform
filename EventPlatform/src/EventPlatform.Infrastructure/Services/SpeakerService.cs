@@ -15,11 +15,13 @@ namespace EventPlatform.Infrastructure.Services
     {
         private readonly AppDbContext _db;
 
+        /// <summary>Initializes speaker operations with the database context.</summary>
         public SpeakerService(AppDbContext db)
         {
             _db = db;
         }
 
+        /// <summary>Returns all speaker profiles.</summary>
         public async Task<List<SpeakerResponseDto>> GetAllAsync()
         {
             return await _db.Speakers
@@ -28,6 +30,7 @@ namespace EventPlatform.Infrastructure.Services
                 .ToListAsync();
         }
 
+        /// <summary>Returns the speaker profile with the specified identifier.</summary>
         public async Task<SpeakerResponseDto> GetByIdAsync(Guid id)
         {
             return await _db.Speakers
@@ -38,6 +41,7 @@ namespace EventPlatform.Infrastructure.Services
                 ?? throw new KeyNotFoundException("Speaker not found.");
         }
 
+        /// <summary>Returns the speaker profile associated with a user.</summary>
         public async Task<SpeakerResponseDto> GetByUserIdAsync(Guid userId)
         {
             return await _db.Speakers
@@ -48,10 +52,10 @@ namespace EventPlatform.Infrastructure.Services
                 ?? throw new KeyNotFoundException("Speaker profile not found.");
         }
 
+        /// <summary>Creates a speaker profile for the specified user.</summary>
         public async Task<SpeakerResponseDto> CreateAsync(CreateSpeakerDto dto, Guid userId)
         {
             ValidateProfile(dto.Bio, dto.Company, dto.Designation);
-            // Verify user exists and has Speaker role
             if (!await _db.Users.AnyAsync(u => u.Id == userId))
                 throw new KeyNotFoundException("User not found.");
 
@@ -73,6 +77,7 @@ namespace EventPlatform.Infrastructure.Services
             return await GetByUserIdAsync(userId);
         }
 
+        /// <summary>Updates the speaker profile associated with the specified user.</summary>
         public async Task<SpeakerResponseDto> UpdateAsync(Guid userId, UpdateSpeakerDto dto)
         {
             ValidateProfile(dto.Bio, dto.Company, dto.Designation);
@@ -91,6 +96,7 @@ namespace EventPlatform.Infrastructure.Services
             return await GetByUserIdAsync(userId);
         }
 
+        /// <summary>Projects a speaker and related user data into a response DTO.</summary>
         private static readonly Expression<Func<Speaker, SpeakerResponseDto>> ToDto = s => new SpeakerResponseDto
         {
             Id = s.Id,
@@ -105,6 +111,7 @@ namespace EventPlatform.Infrastructure.Services
             SessionCount = s.Sessions.Count()
         };
 
+        /// <summary>Validates the required public fields of a speaker profile.</summary>
         private static void ValidateProfile(string? bio, string? company, string? designation)
         {
             var missing = new List<string>();

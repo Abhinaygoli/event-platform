@@ -7,8 +7,7 @@ using System.Threading.Tasks;
 namespace EventPlatform.Domain.Entities
 {
     /// <summary>
-    /// Read-only row from the vw_session_analytics PostgreSQL view.
-    /// Keyless: no table, no migrations for it, never saved through EF.
+    /// Read-only projection of the PostgreSQL session analytics view.
     /// </summary>
     public class SessionAnalyticsRow
     {

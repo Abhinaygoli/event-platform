@@ -26,6 +26,7 @@ namespace EventPlatform.Infrastructure.Services
 
         private readonly IRealtimePublisher _realtime;
 
+        /// <summary>Initializes session operations with persistence, notifications, and realtime publishing.</summary>
         public SessionService(AppDbContext db, INotificationService notifications, IRealtimePublisher realtime)
         {
             _db = db;
@@ -33,7 +34,7 @@ namespace EventPlatform.Infrastructure.Services
             _realtime = realtime;
         }
 
-        // ── Get sessions by event (paged) ─────────────────────────
+        /// <summary>Returns a filtered, paged event session list with attendee and user-specific data.</summary>
         public async Task<PagedResultDto<SessionResponseDto>> GetByEventAsync(
             Guid eventId, int page, int pageSize, Guid? userId, string? status)
         {
@@ -53,11 +54,9 @@ namespace EventPlatform.Infrastructure.Services
             var query = ApplySessionStatusFilter(all, status);
             var sessionsCount = await query.CountAsync();
 
-            // registration gate: only registered users get their own agenda/favorite flags
             var isRegistered = userId.HasValue &&
                 await _db.Registrations.AnyAsync(r => r.EventId == eventId && r.UserId == userId.Value);
 
-            // One query returns the page with speaker, event, counts and this user's flags
             var items = await OrderSessions(query)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
@@ -75,66 +74,10 @@ namespace EventPlatform.Infrastructure.Services
                 TotalPages = (int)Math.Ceiling(sessionsCount / (double)pageSize),
                 IsRegistered = isRegistered
             };
-
-            //var sessions = await query
-            //    .OrderBy(s => s.StartTime)
-            //    .ThenBy(s => s.Title)
-            //    .Skip((page - 1) * pageSize)
-            //    .Take(pageSize)
-            //    .ToListAsync();
-
-            //var pageIds = sessions.Select(s => s.Id).ToList();
-
-            //// counts for this page only, grouped in SQL (the soft-delete filter still applies)
-            //var agendaCounts = await _db.AgendaItems
-            //    .Where(a => pageIds.Contains(a.SessionId))
-            //    .GroupBy(a => a.SessionId)
-            //    .Select(g => new { SessionId = g.Key, Count = g.Count() })
-            //    .ToDictionaryAsync(x => x.SessionId, x => x.Count);
-
-            //var favoriteCounts = await _db.Favorites
-            //    .Where(f => pageIds.Contains(f.SessionId))
-            //    .GroupBy(f => f.SessionId)
-            //    .Select(g => new { SessionId = g.Key, Count = g.Count() })
-            //    .ToDictionaryAsync(x => x.SessionId, x => x.Count);
-
-            //// registration gate + this user's flags, only for registered users
-            //var isRegistered = userId.HasValue &&
-            //    await _db.Registrations.AnyAsync(r => r.EventId == eventId && r.UserId == userId.Value);
-
-            //HashSet<Guid> agendaIds = new();
-            //HashSet<Guid> favoriteIds = new();
-
-            //if (isRegistered)
-            //{
-            //    agendaIds = (await _db.AgendaItems
-            //        .Where(a => a.UserId == userId!.Value && pageIds.Contains(a.SessionId))
-            //        .Select(a => a.SessionId).ToListAsync()).ToHashSet();
-
-            //    favoriteIds = (await _db.Favorites
-            //        .Where(f => f.UserId == userId!.Value && pageIds.Contains(f.SessionId))
-            //        .Select(f => f.SessionId).ToListAsync()).ToHashSet();
-            //}
-
-            //return new PagedResultDto<SessionResponseDto>
-            //{
-            //    Items = sessions.Select(s => MapToDto(s,
-            //                agendaIds.Contains(s.Id),
-            //                favoriteIds.Contains(s.Id),
-            //                agendaCounts.GetValueOrDefault(s.Id),
-            //                favoriteCounts.GetValueOrDefault(s.Id))).ToList(),
-            //    CurrentCount = sessionsCount,
-            //    TotalCount = total,
-            //    Page = page,
-            //    AttendeeCount = attendeesCount,
-            //    PageSize = pageSize,
-            //    TotalPages = (int)Math.Ceiling(sessionsCount / (double)pageSize),
-            //    IsRegistered = isRegistered
-            //};
         }
 
         /// <summary>
-        /// Get sessions for a specific speaker (paged) with optional status filter.
+        /// Returns the current user's assigned sessions with paging and an optional status filter.
         /// </summary>
         public async Task<PagedResultDto<SessionResponseDto>> GetMySessionsAsync(
                 int page,
@@ -149,19 +92,9 @@ namespace EventPlatform.Infrastructure.Services
                 .AsNoTracking()
                 .Where(s => s.Speaker != null && s.Speaker.UserId == userId);
 
-            //var query = _db.Sessions
-            //    .Include(s => s.Speaker)
-            //        .ThenInclude(sp => sp!.User)
-            //    .Include(s => s.Event)
-            //    .Include(s => s.AgendaItems)
-            //    .Include(s => s.Favorites)
-            //    .Where(s => s.Speaker != null && s.Speaker.UserId == userId)
-            //    .AsNoTracking();
-
             var total = await all.CountAsync();
             var query = ApplySessionStatusFilter(all, status);
             var sessionsCount = await query.CountAsync();
-            // Guid.Empty: no user-specific flags here (they were always false)
             var items = await OrderSessions(query)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
@@ -177,19 +110,9 @@ namespace EventPlatform.Infrastructure.Services
                 CurrentCount = sessionsCount,
                 TotalPages = (int)Math.Ceiling(sessionsCount / (double)pageSize)
             };
-
-            //return new PagedResultDto<SessionResponseDto>
-            //{
-            //    Items = sessions.Select(s => MapToDto(s, false, false)).ToList(),
-            //    TotalCount = total,
-            //    Page = page,
-            //    PageSize = pageSize,
-            //    CurrentCount = sessionsCount,
-            //    TotalPages = (int)Math.Ceiling(sessionsCount / (double)pageSize)
-            //};
         }
 
-        // ── Get single session ────────────────────────────────────
+        /// <summary>Returns a session with related event, speaker, counts, and user-specific flags.</summary>
         public async Task<SessionResponseDto> GetByIdAsync(Guid id, Guid? userId)
         {
             var dto = await _db.Sessions
@@ -200,23 +123,9 @@ namespace EventPlatform.Infrastructure.Services
                 ?? throw new KeyNotFoundException("Session not found.");
 
             return WithDynamicStatus(dto);
-
-            //var s = await _db.Sessions
-            //    .Include(s => s.Speaker).ThenInclude(sp => sp!.User)
-            //    .Include(s => s.Event)
-            //    .Include(s => s.AgendaItems)
-            //    .Include(s => s.Favorites)
-            //    .AsNoTracking()
-            //    .FirstOrDefaultAsync(s => s.Id == id)
-            //    ?? throw new KeyNotFoundException("Session not found.");
-
-            //bool inAgenda = userId.HasValue && s.AgendaItems.Any(a => a.UserId == userId.Value);
-            //bool isFavorite = userId.HasValue && s.Favorites.Any(f => f.UserId == userId.Value);
-
-            //return MapToDto(s, inAgenda, isFavorite);
         }
 
-        // ── Create session (Admin) ────────────────────────────────
+        /// <summary>Validates and creates a session, then notifies affected users.</summary>
         public async Task<SessionResponseDto> CreateAsync(CreateSessionDto dto)
         {
             var parentEvent = await _db.Events.FindAsync(dto.EventId);
@@ -265,11 +174,10 @@ namespace EventPlatform.Infrastructure.Services
             if (session.SpeakerId.HasValue)
                 await _notifications.NotifySpeakerAsync(session.SpeakerId.Value, session.EventId, session.Id,
                     NotificationTypes.SpeakerAssigned, $"You've been assigned to the session \"{session.Title}\".");
-            // reload with includes
             return await GetByIdAsync(session.Id, null);
         }
 
-        // ── Update session (Admin) ────────────────────────────────
+        /// <summary>Updates an editable session and notifies users when its schedule changes.</summary>
         public async Task<SessionResponseDto> UpdateAsync(Guid id, UpdateSessionDto dto)
         {
             var parentEvent = await _db.Events.FindAsync(dto.EventId);
@@ -339,9 +247,8 @@ namespace EventPlatform.Infrastructure.Services
             var roomChanged = !locked && dto.Room != session.Room;
             var oldSpeakerId = session.SpeakerId;
 
-            // ---- Apply only what's allowed ----
-            session.Description = dto.Description; // always editable
-            session.Tags = dto.Tags;                 // always editable
+            session.Description = dto.Description;
+            session.Tags = dto.Tags;
 
             if (!isPast)
                 session.Title = dto.Title.Trim();
@@ -381,8 +288,7 @@ namespace EventPlatform.Infrastructure.Services
             return await GetByIdAsync(session.Id, null);
         }
 
-        // ── Update session status (Admin) ─────────────────────────
-        // Can optionally update dates when marking as Upcoming
+        /// <summary>Changes a session's stored status and optionally validates and updates its schedule.</summary>
         public async Task<MessageResponseDto> UpdateStatusAsync(Guid id, UpdateSessionStatusDto dto)
         {
             var session = await _db.Sessions.FindAsync(id)
@@ -410,7 +316,6 @@ namespace EventPlatform.Infrastructure.Services
             var oldEnd = session.EndTime;
             var wasCancelled = session.Status == SessionStatus.Cancelled;
 
-            // If dates provided, validate and update them
             if (dto.StartTime.HasValue && dto.EndTime.HasValue)
             {
                 var now = DateTime.UtcNow;
@@ -452,7 +357,7 @@ namespace EventPlatform.Infrastructure.Services
             return new MessageResponseDto($"Session status updated to {parsed}.");
         }
 
-        // ── Delete session (Admin) ────────────────────────────────
+        /// <summary>Soft-deletes an upcoming session and its agenda and favorite entries.</summary>
         public async Task DeleteAsync(Guid id)
         {
             var session = await _db.Sessions
@@ -467,8 +372,6 @@ namespace EventPlatform.Infrastructure.Services
                 throw new InvalidOperationException(
                     $"Cannot delete a session that is {sessionStatus}.");
 
-            // Reuse the EXACT same cascade logic EventService uses —
-            // defined once in SessionCascadeHelper, never duplicated
             var agendaUserIds = session.AgendaItems.Select(a => a.UserId).Distinct().ToList();
             var title = session.Title;
             var eventId = session.EventId;
@@ -483,14 +386,13 @@ namespace EventPlatform.Infrastructure.Services
 
             await _db.SaveChangesAsync();
 
-            // after the save:
             await _notifications.NotifyUsersAsync(agendaUserIds, eventId,
                 NotificationTypes.SessionCancelled, $"Session \"{title}\" has been removed from the schedule.");
             await _realtime.PushSessionsChangedAsync(eventId, id, fromTab, null,
             await _db.Sessions.CountAsync(s => s.EventId == eventId));
         }
 
-        // ── Locate session in paginated list ───────────────────────
+        /// <summary>Finds the page and tab containing a session in an event's session list.</summary>
         public async Task<SessionLocateResultDto?> LocateSessionAsync(
             Guid eventId, Guid sessionId, string? status, int pageSize)
         {
@@ -505,14 +407,12 @@ namespace EventPlatform.Infrastructure.Services
             if (target == null)
                 return null;
 
-            // No tab given (notification links): work out the tab the session is in right now
             if (string.IsNullOrWhiteSpace(status))
                 status = SessionTabs.Of(target.Status, target.StartTime, target.EndTime);
 
             var query = ApplySessionStatusFilter(
                  _db.Sessions.AsNoTracking().Where(s => s.EventId == eventId), status);
 
-            // Must mirror GetByEventAsync's sort key (OrderBy StartTime).
             var countBefore = await query.CountAsync(s =>
                s.StartTime < target.StartTime ||
                (s.StartTime == target.StartTime && string.Compare(s.Title, target.Title) < 0) ||
@@ -529,9 +429,7 @@ namespace EventPlatform.Infrastructure.Services
             };
         }
 
-        // ── Shared helpers ────────────────────────────────────────
-
-        // Status tabs: the single definition used by the event list, the speaker list and locate
+        /// <summary>Filters sessions by the requested time-derived or cancelled status tab.</summary>
         private static IQueryable<Session> ApplySessionStatusFilter(IQueryable<Session> query, string? status)
         {
             if (string.IsNullOrEmpty(status)) return query;
@@ -547,14 +445,13 @@ namespace EventPlatform.Infrastructure.Services
             };
         }
 
-        // The list order. LocateSessionAsync's predicate must follow the same keys.
+        /// <summary>Orders sessions by start time, title, then creation time.</summary>
         private static IOrderedQueryable<Session> OrderSessions(IQueryable<Session> q) =>
             q.OrderBy(s => s.StartTime)
              .ThenBy(s => s.Title)
-             .ThenBy(s => s.CreatedAt);       // same time and title: oldest first
+             .ThenBy(s => s.CreatedAt);
 
-        // Projection computed in SQL: only the needed columns, plus counts and this user's flags.
-        // userId = Guid.Empty means "no user": the flags come back false.
+        /// <summary>Builds a SQL projection for session responses and user-specific saved-state flags.</summary>
         private static Expression<Func<Session, SessionResponseDto>> ToDto(Guid userId) => s => new SessionResponseDto
         {
             Id = s.Id,
@@ -572,7 +469,6 @@ namespace EventPlatform.Infrastructure.Services
             StartTime = s.StartTime,
             EndTime = s.EndTime,
             Room = s.Room,
-            // SQL only reports whether the admin cancelled it; WithDynamicStatus finishes the job
             Status = s.Status == SessionStatus.Cancelled ? "Cancelled" : string.Empty,
             MaxCapacity = s.MaxCapacity,
             AgendaCount = s.AgendaItems.Count(),
@@ -582,8 +478,7 @@ namespace EventPlatform.Infrastructure.Services
             CreatedAt = s.CreatedAt
         };
 
-        // Display status from the clock: Cancelled is the ONLY status that comes from the DB.
-        // Same rule as GetDynamicStatus (both go through SessionStatusRules).
+        /// <summary>Replaces the projected status with the current time-derived session status.</summary>
         private static SessionResponseDto WithDynamicStatus(SessionResponseDto d)
         {
             var stored = d.Status == nameof(SessionStatus.Cancelled) ? SessionStatus.Cancelled : SessionStatus.Upcoming;
@@ -591,7 +486,7 @@ namespace EventPlatform.Infrastructure.Services
             return d;
         }
 
-        // Create and Update share the same required-field rules and messages
+        /// <summary>Validates required session fields and ensures the end follows the start.</summary>
         private static void ValidateSessionFields(string? title, string? room, DateTime startTime, DateTime endTime, int maxCapacity)
         {
             var errors = new List<string>();
@@ -602,24 +497,20 @@ namespace EventPlatform.Infrastructure.Services
             if (endTime == default) errors.Add("End time is required");
             if (maxCapacity <= 0) errors.Add("Max capacity must be a positive number");
 
-            // Return all validation errors together
             if (errors.Count > 0)
                 throw new ArgumentException(string.Join(". ", errors) + ".");
 
-            // Validate date order only after checking that both dates exist
             if (endTime <= startTime)
                 throw new ArgumentException("End time must be after start time.");
         }
 
         /// <summary>
-        /// Computes the display status from current UTC time.
-        /// Cancelled is the ONLY status that comes from DB — it is an
-        /// explicit Admin override that time cannot undo automatically.
-        /// All other statuses are derived from StartTime and EndTime.
+        /// Computes the current status from UTC time while preserving an explicit cancellation.
         /// </summary>
         private static SessionStatus GetDynamicStatus(Session session) =>
             SessionStatusRules.Compute(session.Status, session.StartTime, session.EndTime);
 
+        /// <summary>Rejects overlapping sessions that share a speaker or room in the event.</summary>
         private async Task EnsureNoScheduleConflictAsync(
             Guid eventId, Guid? speakerId, string? room,
             DateTime start, DateTime end, Guid? excludeSessionId = null)

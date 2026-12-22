@@ -183,6 +183,7 @@
     display: none;
 }
 
+/* The labels provide the visible, clickable cards for each role radio input. */
 .role-label {
     display: flex;
     flex-direction: column;
@@ -273,7 +274,7 @@
     color: var(--text-muted);
 }
 
-/* Password visibility toggle (SVG eye) */
+/* Password visibility toggle (SVG eye) stays anchored inside its input wrapper. */
 .input-wrapper .form-input.has-toggle {
     padding-right: 44px; /* keep typed text clear of the icon */
 }
