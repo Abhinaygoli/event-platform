@@ -137,7 +137,7 @@ namespace EventPlatform.API.Controllers
             catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
         }
 
-        /// <summary>Locate events in paginated list (public)</summary>
+        /// <summary>Locate events in paginated list</summary>
         [HttpGet("locate")]
         [Authorize]
         public async Task<IActionResult> LocateEvents(

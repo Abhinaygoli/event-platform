@@ -112,7 +112,7 @@ namespace EventPlatform.API.Controllers
         }
 
 
-        /// <summary>Locate session in paginated list (public)</summary>
+        /// <summary>Locate session in paginated list</summary>
         [HttpGet("locate")]
         [Authorize]
         public async Task<IActionResult> LocateSession(

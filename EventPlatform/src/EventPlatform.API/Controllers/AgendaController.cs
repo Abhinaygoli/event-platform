@@ -13,7 +13,7 @@ namespace EventPlatform.API.Controllers
         private readonly IAgendaService _agendaService;
         public AgendaController(IAgendaService agendaService) => _agendaService = agendaService;
 
-        /// <summary>Get my personal agenda (all authenticated roles)</summary>
+        /// <summary>Get my personal agenda</summary>
         [HttpGet]
         public async Task<IActionResult> GetMyAgenda([FromQuery] DateTimeOffset from, [FromQuery] DateTimeOffset to, [FromQuery] Guid? eventId)
         {

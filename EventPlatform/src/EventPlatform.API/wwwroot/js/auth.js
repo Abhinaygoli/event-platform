@@ -19,14 +19,12 @@ const Auth = {
         localStorage.setItem('ep_access_token', data.accessToken);
         //localStorage.setItem('ep_refresh_token', data.refreshToken);
         localStorage.setItem('ep_user_name', data.name);
-        localStorage.setItem('ep_user_email', data.email);
         localStorage.setItem('ep_user_role', data.role);
         localStorage.setItem('ep_expires_at', data.expiresAt);
     },
     getToken() { return localStorage.getItem('ep_access_token'); },
     getRole() { return localStorage.getItem('ep_user_role'); },
     getName() { return localStorage.getItem('ep_user_name'); },
-    getEmail() { return localStorage.getItem('ep_user_email'); },
     isLoggedIn() { return !!localStorage.getItem('ep_access_token'); },
     clearLocal() {
         ['ep_access_token', 'ep_user_name',
