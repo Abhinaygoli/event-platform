@@ -1,0 +1,166 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>My Dashboard — EventPlatform</title>
+    <link rel="stylesheet" href="/css/style.css" />
+    <link rel="stylesheet" href="/css/dashboard.css" />
+    <link rel="stylesheet" href="/css/dropdown-pagination.css" />
+</head>
+<body>
+    <div class="bg-mesh"></div>
+    <div class="bg-noise"></div>
+    <div id="notif-bell" class="notif-floating"></div>
+    <!-- Attendee workspace with navigation, account stats, and personal event lists. -->
+    <div class="page-content dashboard">
+
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <a href="/" class="sidebar-logo"><div class="nav-logo-dot"></div>EventPlatform</a>
+
+            <div class="sidebar-section">Explore</div>
+            <a class="sidebar-link" href="/events">
+                <span class="sidebar-icon">📅</span> Browse Events
+            </a>
+            <a class="sidebar-link" href="/speakers">
+                <span class="sidebar-icon">🎤</span> Speakers
+            </a>
+
+            <div class="sidebar-section" id="sidebar-section">My Space</div>
+            <a class="sidebar-link" data-link href="/attendee/agenda">
+                <span class="sidebar-icon">📋</span> My Agenda
+            </a>
+            <a class="sidebar-link" data-link href="/attendee/favorites">
+                <span class="sidebar-icon">❤️</span> Favorites
+            </a>
+            <a class="sidebar-link" data-link href="/attendee/events">
+                <span class="sidebar-icon">🎟️</span> My Events
+            </a>
+
+            <div class="sidebar-bottom">
+                <div class="sidebar-user">
+                    <div class="avatar" id="att-avatar">A</div>
+                    <div class="sidebar-user-info">
+                        <div class="sidebar-user-name" id="att-name">Attendee</div>
+                        <div class="sidebar-user-role">Attendee</div>
+                    </div>
+                </div>
+                <a class="sidebar-link" onclick="Auth.logout()">
+                    <span class="sidebar-icon">🚪</span> Logout
+                </a>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+
+            <!-- Welcome + stats -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-card-icon">📋</div>
+                    <div class="stat-card-label">Sessions in Agenda</div>
+                    <div class="stat-card-value accent" id="stat-agenda">—</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-card-icon">❤️</div>
+                    <div class="stat-card-label">Favorites</div>
+                    <div class="stat-card-value purple" id="stat-favorites">—</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-card-icon">🎟️</div>
+                    <div class="stat-card-label">Events Registered</div>
+                    <div class="stat-card-value pink" id="stat-registrations">—</div>
+                </div>
+            </div>
+
+            <!-- Agenda section -->
+            <section id="section-agenda">
+                <div class="page-header">
+                    <div>
+                        <div class="page-title">My Agenda</div>
+                        <div class="page-sub">Your personalised session schedule</div>
+                    </div>
+                    <a href="/events" class="btn btn-outline">Browse Events</a>
+                </div>
+                <div id="agenda-list"></div>
+            </section>
+
+            <!-- Favorites section -->
+            <section id="section-favorites" class="hidden">
+                <div class="page-header">
+                    <div>
+                        <div class="page-title">Favorites</div>
+                        <div class="page-sub">Sessions you've saved</div>
+                    </div>
+                </div>
+                <div id="favorites-list"></div>
+            </section>
+
+            <!-- My registered events -->
+            <section id="section-registrations" class="hidden">
+                <div class="page-header">
+                    <div>
+                        <div class="page-title">My Events</div>
+                        <div class="page-sub">Events you've registered for</div>
+                    </div>
+                </div>
+                <!-- Tabs -->
+                <div class="page-header">
+                    <div class="event-tabs">
+                        <button class="event-tab active" data-tab="live">Live</button>
+                        <button class="event-tab" data-tab="upcoming">Upcoming</button>
+                        <button class="event-tab" data-tab="past">Past</button>
+                    </div>
+                    <div class="admin-event-search">
+                        <div class="search-input-wrapper">
+                            <input type="text"
+                                   id="admin-event-search-input"
+                                   class="search-input"
+                                   placeholder="Search events by name and description..."
+                                   title="Search events by name and description"
+                                   autocomplete="off" />
+                            <!-- Clear Icon - Hidden until user starts searching -->
+                            <button type="button"
+                                    id="admin-event-clear-btn"
+                                    class="search-clear-btn hidden"
+                                    onclick="clearEventSearch()"
+                                    aria-label="Clear Search"
+                                    title="Clear search">
+                                ✕
+                            </button>
+                        </div>
+
+                        <button id="admin-event-search-btn"
+                                class="search-btn"
+                                type="button"
+                                aria-label="Search events"
+                                title="Search events">
+                            🔍
+                        </button>
+                    </div>
+                </div>
+                <div id="my-events-grid" class="events-grid"></div>
+                <div id="my-events-pagination"></div>
+            </section>
+
+        </main>
+    </div>
+
+    <div id="toast-container"></div>
+    <script src="/js/auth.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
+    <script src="/js/realtime.js"></script>
+    <script src="/js/notifications.js"></script>
+    <script src="/js/router.js"></script>
+    <script src="/js/confirm-modal.js"></script>
+    <script src="/js/pagination.js"></script>
+    <script src="/js/dropdown.js"></script>
+    <script src="/js/smart-removal.js"></script>
+    <script src="/js/events.js"></script>
+    <script src="/js/sessions.js"></script>
+    <script src="/js/agenda.js"></script>
+    <script src="/js/common.js"></script>
+    <script src="/js/dashboard-attendee.js"></script>
+</body>
+</html>

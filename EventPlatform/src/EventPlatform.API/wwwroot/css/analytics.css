@@ -1,0 +1,113 @@
+﻿/* =============================================================
+   EventPlatform — analytics.css
+   Admin dashboard · Analytics section. Uses theme variables from style.css.
+   Load order: style.css, dashboard.css, dropdown-pagination.css, analytics.css
+   ============================================================= */
+
+/* ── Filters (event + range) ───────────────────────────────── */
+.analytics-filters {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+    .analytics-filters .form-input {
+        width: auto;
+        min-width: 170px;
+        max-width: 280px;
+    }
+
+/* ── Layout ────────────────────────────────────────────────── */
+/* The page header (32px) and .stats-grid (32px) already give the vertical spacing */
+.analytics-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.analytics-grid {
+    /* The registration chart spans both columns; the smaller charts share the second row. */
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.analytics-card {
+    padding: 20px;
+    min-width: 0; /* lets the canvas shrink inside the grid */
+}
+
+    /* .card lifts on hover; a chart that moves under the cursor makes tooltips jitter */
+    .analytics-card:hover {
+        transform: none;
+        box-shadow: none;
+        border-color: var(--border);
+    }
+
+.analytics-card-wide {
+    grid-column: 1 / -1;
+}
+
+.analytics-card-title {
+    font-weight: 600;
+    font-size: 15px;
+    color: var(--text-primary);
+}
+
+.analytics-card-sub {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin: 2px 0 14px;
+}
+
+/* ── Chart area ────────────────────────────────────────────── */
+/* fixed height + maintainAspectRatio:false in the chart options */
+.chart-wrap {
+    position: relative;
+    height: 300px;
+}
+
+/* spinner / empty / error message that replaces a chart (hidden via the global .hidden) */
+.chart-state {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 0 16px;
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+/* ── Responsive ────────────────────────────────────────────── */
+@media (max-width: 1100px) {
+    .analytics-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 900px) {
+    .analytics-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 600px) {
+    .analytics-filters {
+        width: 100%;
+    }
+
+        .analytics-filters .form-input {
+            flex: 1 1 140px;
+            min-width: 0;
+            max-width: none;
+        }
+
+    .analytics-card {
+        padding: 16px;
+    }
+
+    .chart-wrap {
+        height: 260px;
+    }
+}

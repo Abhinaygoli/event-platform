@@ -1,0 +1,154 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Speaker Dashboard — EventPlatform</title>
+    <link rel="stylesheet" href="/css/style.css" />
+    <link rel="stylesheet" href="/css/dashboard.css" />
+    <link rel="stylesheet" href="/css/dropdown-pagination.css" />
+</head>
+<body>
+    <div class="bg-mesh"></div>
+    <div class="bg-noise"></div>
+    <div id="notif-bell" class="notif-floating"></div>
+    <!-- Speaker workspace for profile maintenance and assigned sessions. -->
+    <div class="page-content dashboard">
+
+        <aside class="sidebar">
+            <a href="/" class="sidebar-logo"><div class="nav-logo-dot"></div>EventPlatform</a>
+
+            <div class="sidebar-section">My Space</div>
+            <a class="sidebar-link" data-link href="/speaker/profile">
+                <span class="sidebar-icon">👤</span> My Profile
+            </a>
+            <a class="sidebar-link" data-link href="/speaker/sessions">
+                <span class="sidebar-icon">🎙</span> My Sessions
+            </a>
+
+            <div class="sidebar-section">Explore</div>
+            <a href="/events" class="sidebar-link">
+                <span class="sidebar-icon">📅</span> All Events
+            </a>
+
+            <div class="sidebar-bottom">
+                <div class="sidebar-user">
+                    <div class="avatar" id="spk-avatar">S</div>
+                    <div class="sidebar-user-info">
+                        <div class="sidebar-user-name" id="spk-name">Speaker</div>
+                        <div class="sidebar-user-role">Speaker</div>
+                    </div>
+                </div>
+                <a class="sidebar-link" href="#" onclick="event.preventDefault(); Auth.logout()">
+                    <span class="sidebar-icon">🚪</span> Logout
+                </a>
+            </div>
+        </aside>
+
+        <main class="main-content">
+
+            <!-- Profile Section -->
+            <section id="section-profile" class="hidden">
+                <div class="page-header">
+                    <div>
+                        <div class="page-title">Speaker Profile</div>
+                        <div class="page-sub">How attendees see you</div>
+                    </div>
+                    <button class="btn btn-primary" onclick="openModal('profile-modal')" id="profile-action-btn">Create Profile</button>
+                </div>
+
+                <div id="profile-display" class="card" style="padding:32px;max-width:600px;">
+                    <div class="loading-spinner"></div>
+                </div>
+            </section>
+
+            <!-- Sessions Section -->
+            <section id="section-sessions" class="hidden">
+                <div class="page-header">
+                    <div>
+                        <div class="page-title">My Sessions</div>
+                        <div class="page-sub">Sessions assigned to you</div>
+                    </div>
+                    <!--<input id="session-search" type="search" class="form-input" style="max-width:280px"
+                           placeholder="Search my sessions..." autocomplete="off" />-->
+                </div>
+                <!--tabs-->
+                <div class="speaker-session-tabs">
+                    <button class="speaker-session-tab active" data-tab="live">
+                        Live
+                    </button>
+
+                    <button class="speaker-session-tab" data-tab="upcoming">
+                        Upcoming
+                    </button>
+                    <button class="speaker-session-tab" data-tab="past">
+                        Past
+                    </button>
+                    <button class="speaker-session-tab" data-tab="cancelled">
+                        Cancelled
+                    </button>
+                </div>
+                <div id="speaker-sessions-list" class="sessions-list">
+                    <div class="loading-spinner"></div>
+                </div>
+                <div id="speaker-sessions-pagination"></div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- Create/Edit Profile Modal -->
+    <div class="modal-overlay" id="profile-modal">
+        <div class="modal">
+            <div class="modal-header">
+                <div class="modal-title" id="profile-modal-title">Create Speaker Profile</div>
+                <button class="modal-close" onclick="closeModal('profile-modal')">×</button>
+            </div>
+            <form class="modal-form" onsubmit="handleSaveProfile(event)">
+                <div class="form-group">
+                    <label class="form-label">Bio *</label>
+                    <textarea id="sp-bio" class="form-input" rows="3" placeholder="Tell attendees about yourself..."></textarea>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+                    <div class="form-group">
+                        <label class="form-label">Company *</label>
+                        <input id="sp-company" class="form-input" placeholder="e.g. Microsoft" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Designation *</label>
+                        <input id="sp-designation" class="form-input" placeholder="e.g. Senior Engineer" />
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Photo URL</label>
+                    <input id="sp-photo" class="form-input" placeholder="https://..." />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">LinkedIn URL</label>
+                    <input id="sp-linkedin" class="form-input" placeholder="https://linkedin.com/in/..." />
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-ghost" onclick="closeModal('profile-modal')">Cancel</button>
+                    <button type="submit" id="save-profile-btn" class="btn btn-primary">Save Profile</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="toast-container"></div>
+    <script src="/js/auth.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
+    <script src="/js/realtime.js"></script>
+    <script src="/js/notifications.js"></script>
+    <script src="/js/router.js"></script>
+    <script src="/js/confirm-modal.js"></script>
+    <script src="/js/pagination.js"></script>
+    <script src="/js/dropdown.js"></script>
+    <script src="/js/smart-removal.js"></script>
+    <script src="/js/sessions.js"></script>
+    <script src="/js/events.js"></script>
+    <script src="/js/speaker.js"></script>
+    <script src="/js/common.js"></script>
+    <script src="/js/dashboard-speaker.js"></script>
+</body>
+</html>

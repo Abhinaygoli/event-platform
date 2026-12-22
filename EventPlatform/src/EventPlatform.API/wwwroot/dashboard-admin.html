@@ -1,0 +1,405 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Dashboard — EventPlatform</title>
+    <link rel="stylesheet" href="/css/style.css" />
+    <link rel="stylesheet" href="/css/dashboard.css" />
+    <link rel="stylesheet" href="/css/dropdown-pagination.css" />
+    <link rel="stylesheet" href="/css/analytics.css" />
+</head>
+<body>
+    <div class="bg-mesh"></div>
+    <div class="bg-noise"></div>
+
+    <!-- Admin workspace; sidebar navigation switches the management sections below. -->
+    <div class="page-content dashboard">
+
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <a href="/" class="sidebar-logo"><div class="nav-logo-dot"></div>EventPlatform</a>
+
+            <div class="sidebar-section">Management</div>
+            <a class="sidebar-link" data-link href="/admin/events">
+                <span class="sidebar-icon">📅</span> Events
+            </a>
+            <a class="sidebar-link" data-link href="/admin/speakers">
+                <span class="sidebar-icon">🎤</span> Speakers
+            </a>
+            <a class="sidebar-link" data-link href="/admin/analytics">
+                <span class="sidebar-icon">📊</span> Analytics
+            </a>
+            <div class="sidebar-section">Quick Links</div>
+            <a href="/events" class="sidebar-link">
+                <span class="sidebar-icon">🌐</span> Public Events
+            </a>
+            <a href="/swagger" class="sidebar-link" target="_blank">
+                <span class="sidebar-icon">📖</span> API Docs
+            </a>
+
+            <div class="sidebar-bottom">
+                <div class="sidebar-user">
+                    <div class="avatar" id="admin-avatar">A</div>
+                    <div class="sidebar-user-info">
+                        <div class="sidebar-user-name" id="admin-name">Admin</div>
+                        <div class="sidebar-user-role">Administrator</div>
+                    </div>
+                </div>
+                <a class="sidebar-link" onclick="Auth.logout()">
+                    <span class="sidebar-icon">🚪</span> Logout
+                </a>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+
+            <!-- Stats row -->
+            <div class="stats-grid" id="admin-stats">
+                <div class="stat-card">
+                    <div class="stat-card-icon">📅</div>
+                    <div class="stat-card-label">Total Events</div>
+                    <div class="stat-card-value accent" id="stat-events">—</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-card-icon">🎙</div>
+                    <div class="stat-card-label">Total Sessions</div>
+                    <div class="stat-card-value purple" id="stat-sessions">—</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-card-icon">🎤</div>
+                    <div class="stat-card-label">Speakers</div>
+                    <div class="stat-card-value pink" id="stat-speakers">—</div>
+                </div>
+            </div>
+
+            <!-- Events Section -->
+
+            <section id="section-events">
+                <div class="page-header">
+                    <div>
+                        <div class="page-title">Events</div>
+                        <div class="page-sub">Create and manage conference events</div>
+                    </div>
+                    <button class="btn btn-primary" onclick="openModal('event-modal')">+ New Event</button>
+                </div>
+                <!--tabs-->
+                <div class="page-header">
+                    <div class="admin-event-tabs">
+                        <button class="admin-event-tab active" data-tab="live">Live</button>
+                        <button class="admin-event-tab" data-tab="upcoming">Upcoming</button>
+                        <button class="admin-event-tab" data-tab="past">Past</button>
+                    </div>
+                    <div class="admin-event-search">
+                        <div class="search-input-wrapper">
+                            <input type="text"
+                                   id="admin-event-search-input"
+                                   class="search-input"
+                                   placeholder="Search events by name and description..."
+                                   title="Search events by name and description"
+                                   autocomplete="off" />
+                            <!-- Clear Icon - Hidden until user starts searching -->
+                            <button type="button"
+                                    id="admin-event-clear-btn"
+                                    class="search-clear-btn hidden"
+                                    onclick="clearEventSearch()"
+                                    aria-label="Clear Search"
+                                    title="Clear search">
+                                ✕
+                            </button>
+                        </div>
+
+                        <button id="admin-event-search-btn"
+                                class="search-btn"
+                                type="button"
+                                aria-label="Search events"
+                                title="Search events">
+                            🔍
+                        </button>
+                    </div>
+                </div>
+                <div id="admin-events-grid" class="events-grid"></div>
+                <div id="admin-events-pagination"></div>
+            </section>
+            <!-- Speakers Section (hidden by default) -->
+            <section id="section-speakers" class="hidden">
+                <div class="page-header">
+                    <div>
+                        <div class="page-title">Speakers</div>
+                        <div class="page-sub">All registered speaker profiles</div>
+                    </div>
+                </div>
+                <div id="admin-speakers-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;"></div>
+            </section>
+            <!-- Analytics Section (hidden by default) -->
+            <section id="section-analytics" class="hidden">
+                <div class="page-header">
+                    <div>
+                        <div class="page-title">Analytics</div>
+                        <div class="page-sub">Registrations, session fill rates and favorites</div>
+                    </div>
+                    <div class="analytics-filters">
+                        <select id="analytics-event" class="form-input" aria-label="Filter by event">
+                            <option value="">All events</option>
+                        </select>
+                        <select id="analytics-range" class="form-input" aria-label="Registration trend range">
+                            <option value="7">Last 7 days</option>
+                            <option value="30" selected>Last 30 days</option>
+                            <option value="90">Last 90 days</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="stats-grid analytics-summary">
+                    <div class="stat-card">
+                        <div class="stat-card-icon">📝</div>
+                        <div class="stat-card-label" id="an-registrations-label">Registrations</div>
+                        <div class="stat-card-value accent" id="an-registrations">—</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-card-icon">🎙</div>
+                        <div class="stat-card-label">Sessions</div>
+                        <div class="stat-card-value purple" id="an-sessions">—</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-card-icon">⭐</div>
+                        <div class="stat-card-label">Favorites</div>
+                        <div class="stat-card-value pink" id="an-favorites">—</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-card-icon">📈</div>
+                        <div class="stat-card-label">Avg. fill rate</div>
+                        <div class="stat-card-value accent" id="an-fill">—</div>
+                    </div>
+                </div>
+
+                <div class="analytics-grid">
+                    <div class="card analytics-card analytics-card-wide">
+                        <div class="analytics-card-title">Registration trend</div>
+                        <div class="analytics-card-sub">New registrations per day</div>
+                        <div class="chart-wrap">
+                            <canvas id="chart-registrations"></canvas>
+                            <div class="chart-state hidden" id="state-registrations"></div>
+                        </div>
+                    </div>
+
+                    <div class="card analytics-card">
+                        <div class="analytics-card-title">Session fill rates</div>
+                        <div class="analytics-card-sub">Top 10 · agenda adds ÷ capacity</div>
+                        <div class="chart-wrap">
+                            <canvas id="chart-fill-rates"></canvas>
+                            <div class="chart-state hidden" id="state-fill-rates"></div>
+                        </div>
+                    </div>
+
+                    <div class="card analytics-card">
+                        <div class="analytics-card-title">Top favorites</div>
+                        <div class="analytics-card-sub">Top 10 most favorited sessions</div>
+                        <div class="chart-wrap">
+                            <canvas id="chart-favorites"></canvas>
+                            <div class="chart-state hidden" id="state-favorites"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Create Event Modal -->
+    <div class="modal-overlay" id="event-modal">
+        <div class="modal">
+            <div class="modal-header">
+                <div class="modal-title">Create New Event</div>
+                <button class="modal-close" onclick="closeModal('event-modal')">×</button>
+            </div>
+            <form class="modal-form" onsubmit="handleCreateEvent(event)" id="create-event-form">
+                <div class="form-group">
+                    <label class="form-label">Event Title *</label>
+                    <input id="ev-title" class="form-input" placeholder="e.g. .NET Conf 2025" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Description *</label>
+                    <textarea id="ev-description" class="form-input" rows="3" placeholder="What is this event about?"></textarea>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Start Date *</label>
+                        <input id="ev-start" type="datetime-local" class="form-input" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">End Date *</label>
+                        <input id="ev-end" type="datetime-local" class="form-input" />
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Location *</label>
+                    <input id="ev-location" class="form-input" placeholder="e.g. Bengaluru, India" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Banner Image URL</label>
+                    <input id="ev-banner" class="form-input" placeholder="https://..." />
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-ghost" onclick="closeModal('event-modal')">Cancel</button>
+                    <button type="submit" id="create-event-btn" class="btn btn-primary">Create Event</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit Event Modal -->
+    <div class="modal-overlay" id="edit-event-modal">
+        <div class="modal">
+            <div class="modal-header">
+                <div class="modal-title">Edit Event</div>
+                <button class="modal-close" onclick="closeModal('edit-event-modal')">×</button>
+            </div>
+            <form class="modal-form" onsubmit="handleEditEvent(event)">
+
+                <!-- Hidden field to hold event ID -->
+                <input type="hidden" id="edit-ev-id" />
+
+                <div class="form-group">
+                    <label class="form-label">Event Title *</label>
+                    <input id="edit-ev-title" class="form-input"
+                           placeholder="e.g. .NET Conf 2025" />
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Description *</label>
+                    <textarea id="edit-ev-description" class="form-input" rows="3"
+                              placeholder="What is this event about?"></textarea>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Start Date *</label>
+                        <input id="edit-ev-start" type="datetime-local" class="form-input" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">End Date *</label>
+                        <input id="edit-ev-end" type="datetime-local" class="form-input" />
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Location *</label>
+                    <input id="edit-ev-location" class="form-input"
+                           placeholder="e.g. Bengaluru, India" />
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Banner Image URL</label>
+                    <input id="edit-ev-banner" class="form-input" placeholder="https://..." />
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-ghost"
+                            onclick="closeModal('edit-event-modal')">
+                        Cancel
+                    </button>
+                    <button type="submit" id="edit-event-btn" class="btn btn-primary">
+                        Save Changes
+                    </button>
+                </div>
+
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit Session Modal (Admin only) -->
+    <div class="modal-overlay" id="edit-session-modal">
+        <div class="modal">
+            <div class="modal-header">
+                <div class="modal-title">Edit Session</div>
+                <button class="modal-close" onclick="closeModal('edit-session-modal')">×</button>
+            </div>
+            <form class="modal-form" onsubmit="handleEditSession(event)">
+
+                <!-- Hidden field to hold session ID -->
+                <input type="hidden" id="edit-session-id" />
+                <input type="hidden" id="edit-session-event-id" />
+                <input type="hidden" id="edit-event-startDate" />
+                <input type="hidden" id="edit-event-endDate" />
+
+                <div class="form-group">
+                    <label class="form-label">Session Title *</label>
+                    <input id="edit-s-title" class="form-input"
+                           placeholder="e.g. Building APIs with .NET 8" />
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Description</label>
+                    <textarea id="edit-s-description" class="form-input" rows="2"
+                              placeholder="What will attendees learn?"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Speaker</label>
+                    <select id="edit-s-speaker" class="form-input">
+                        <option value="">No speaker assigned</option>
+                        <!-- populated by loadSpeakersDropdown('edit-s-speaker') -->
+                    </select>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Start Time *</label>
+                        <input id="edit-s-start" type="datetime-local" class="form-input" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">End Time *</label>
+                        <input id="edit-s-end" type="datetime-local" class="form-input" />
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Room</label>
+                        <input id="edit-s-room" class="form-input" placeholder="e.g. Hall A" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Capacity</label>
+                        <input id="edit-s-capacity" type="number" class="form-input"
+                               value="100" min="1" />
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">
+                        Tags
+                        <span class="text-muted" style="font-weight:400">(comma-separated)</span>
+                    </label>
+                    <input id="edit-s-tags" class="form-input" placeholder="dotnet, azure, api" />
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-ghost"
+                            onclick="closeModal('edit-session-modal')">
+                        Cancel
+                    </button>
+                    <button type="submit" id="edit-session-btn" class="btn btn-primary">
+                        Save Changes
+                    </button>
+                </div>
+
+            </form>
+        </div>
+    </div>
+
+    <div id="toast-container"></div>
+    <script src="/js/auth.js"></script>
+    <script src="/js/router.js"></script>
+    <script src="/js/confirm-modal.js"></script>
+    <script src="/js/pagination.js"></script>
+    <script src="/js/dropdown.js"></script>
+    <script src="/js/smart-removal.js"></script>
+    <script src="/js/events.js"></script>
+    <script src="/js/sessions.js"></script>
+    <script src="/js/common.js"></script>
+    <script src="/js/announce.js"></script>
+    <script src="/js/analytics.js"></script>
+    <script src="/js/dashboard-admin.js"></script>
+</body>
+</html>
