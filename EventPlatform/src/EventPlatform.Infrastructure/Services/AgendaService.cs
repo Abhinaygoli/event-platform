@@ -123,6 +123,7 @@ namespace EventPlatform.Infrastructure.Services
                 // Previously removed: restore it instead of inserting a new row
                 existing.IsDeleted = false;
                 existing.AddedAt = DateTime.UtcNow;
+                existing.LastModified = DateTime.UtcNow;
             }
             else
             {
@@ -142,7 +143,12 @@ namespace EventPlatform.Infrastructure.Services
             var item = await _db.AgendaItems
                 .FirstOrDefaultAsync(a => a.UserId == userId && a.SessionId == sessionId);
 
-            if (item != null) { item.IsDeleted = true; await _db.SaveChangesAsync(); }
+            if (item != null) 
+            { 
+                item.IsDeleted = true;
+                item.LastModified = DateTime.UtcNow;
+                await _db.SaveChangesAsync(); 
+            }
             var count = await AgendaCountAsync(sessionId);
             if (item != null) await SessionRealtime.PushCountsAsync(_db, _realtime, sessionId, count, null, userId, false);
             return new SessionSaveResponseDto("Session removed from your agenda.", count);

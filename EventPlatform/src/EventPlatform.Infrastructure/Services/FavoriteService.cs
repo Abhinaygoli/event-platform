@@ -88,6 +88,7 @@ namespace EventPlatform.Infrastructure.Services
             {
                 existing.IsDeleted = false;
                 existing.CreatedAt = DateTime.UtcNow;
+                existing.LastModified = DateTime.UtcNow;
             }
             else
             {
@@ -105,7 +106,12 @@ namespace EventPlatform.Infrastructure.Services
             var fav = await _db.Favorites
                 .FirstOrDefaultAsync(f => f.UserId == userId && f.SessionId == sessionId);
 
-            if (fav != null) { fav.IsDeleted = true; await _db.SaveChangesAsync(); }
+            if (fav != null) 
+            { 
+                fav.IsDeleted = true;
+                fav.LastModified = DateTime.UtcNow;
+                await _db.SaveChangesAsync(); 
+            }
             var count = await FavoriteCountAsync(sessionId);
             if (fav != null) await SessionRealtime.PushCountsAsync(_db, _realtime, sessionId, null, count, userId, false);
             return new SessionSaveResponseDto("Session removed from favorites.", count);

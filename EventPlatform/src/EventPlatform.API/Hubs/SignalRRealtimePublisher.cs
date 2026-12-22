@@ -26,6 +26,9 @@ namespace EventPlatform.API.Hubs
         public Task PushNotificationsChangedAsync(Guid userId, Guid? id, bool isRead, int unreadCount) =>
             SafeSend(NotificationHub.UserGroup(userId), "NotificationsChanged", new { id, isRead, unreadCount }, excludeOrigin: true);
 
+        public Task PushNotificationsDeletedAsync(Guid userId, Guid? id, int unreadCount) =>
+            SafeSend(NotificationHub.UserGroup(userId), "NotificationsDeleted", new { id, unreadCount }, excludeOrigin: true);
+
         public Task PushMyListChangedAsync(Guid userId, string kind, Guid sessionId, bool added) =>
             SafeSend(NotificationHub.UserGroup(userId), "MyListChanged", new { kind, sessionId, added }, excludeOrigin: true);
 

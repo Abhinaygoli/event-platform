@@ -43,31 +43,66 @@ namespace EventPlatform.Infrastructure.Services
 
         public async Task MarkReadAsync(Guid userId, Guid id)
         {
+            var now = DateTime.UtcNow;
             var changed = await _db.Notifications.Where(n => n.Id == id && n.UserId == userId && !n.IsRead)
-                .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true));
+                .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true)
+                    .SetProperty(n => n.LastModified, now));
             if (changed > 0) await PushReadStateAsync(userId, id, true);
         }
 
         public async Task MarkAllReadAsync(Guid userId)
         {
+            var now = DateTime.UtcNow;
             var changed = await _db.Notifications.Where(n => n.UserId == userId && !n.IsRead)
-                .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true));
+                .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true)
+                    .SetProperty(n => n.LastModified, now));
             if (changed > 0) await PushReadStateAsync(userId, null, true);
         }
 
         public async Task MarkUnreadAsync(Guid userId, Guid id)
         {
+            var now = DateTime.UtcNow;
             var changed = await _db.Notifications.Where(n => n.Id == id && n.UserId == userId && n.IsRead)
-                .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, false));
+                .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, false)
+                    .SetProperty(n => n.LastModified, now));
             if (changed > 0) await PushReadStateAsync(userId, id, false);
         }
 
-        // "All" now means all, including notifications the user hasn't scrolled to yet
         public async Task MarkAllUnreadAsync(Guid userId)
         {
+            var now = DateTime.UtcNow;
             var changed = await _db.Notifications.Where(n => n.UserId == userId && n.IsRead)
-                .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, false));
+                .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, false)
+                    .SetProperty(n => n.LastModified, now));
             if (changed > 0) await PushReadStateAsync(userId, null, false);
+        }
+
+        public async Task DeleteAsync(Guid userId, Guid id)
+        {
+            var now = DateTime.UtcNow;
+            var changed = await _db.Notifications.Where(n => n.Id == id && n.UserId == userId)
+                .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsDeleted, true)
+                    .SetProperty(n => n.LastModified, now));
+            if (changed > 0) await PushDeletedAsync(userId, id);
+        }
+
+        public async Task DeleteAllAsync(Guid userId)
+        {
+            var now = DateTime.UtcNow;
+            var changed = await _db.Notifications.Where(n => n.UserId == userId)
+                .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsDeleted, true)
+                    .SetProperty(n => n.LastModified, now));
+            if (changed > 0) await PushDeletedAsync(userId, null);
+        }
+
+        private async Task PushDeletedAsync(Guid userId, Guid? id)
+        {
+            try
+            {
+                var unread = await _db.Notifications.CountAsync(n => n.UserId == userId && !n.IsRead);
+                await _realtime.PushNotificationsDeletedAsync(userId, id, unread);
+            }
+            catch (Exception ex) { _logger.LogWarning(ex, "Failed to push delete for {UserId}", userId); }
         }
 
         public async Task NotifySessionAgendaUsersAsync(Guid sessionId, Guid eventId, string type, string message)
@@ -154,7 +189,7 @@ namespace EventPlatform.Infrastructure.Services
 
                 // each milestone is sent once, even if people remove and re-add the session
                 var prefix = $"{count} attendees";
-                var already = await _db.Notifications.AnyAsync(n =>
+                var already = await _db.Notifications.IgnoreQueryFilters().AnyAsync(n =>
                     n.UserId == s.SpeakerUserId && n.SessionId == sessionId &&
                     n.Type == NotificationTypes.SpeakerMilestone && n.Message.StartsWith(prefix));
                 if (already) return;

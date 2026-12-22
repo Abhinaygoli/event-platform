@@ -85,6 +85,7 @@ namespace EventPlatform.Infrastructure.Services
             speaker.Designation = dto.Designation;
             speaker.PhotoUrl = dto.PhotoUrl;
             speaker.LinkedInUrl = dto.LinkedInUrl;
+            speaker.LastModified = DateTime.UtcNow;
 
             await _db.SaveChangesAsync();
             return await GetByUserIdAsync(userId);

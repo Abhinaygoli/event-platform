@@ -356,7 +356,7 @@ namespace EventPlatform.Infrastructure.Services
 
             if (!isPast)
                 session.MaxCapacity = dto.MaxCapacity;
-
+            session.LastModified = DateTime.UtcNow;
             await _db.SaveChangesAsync();
             var change = (timeChanged, roomChanged) switch
             {
@@ -432,6 +432,7 @@ namespace EventPlatform.Infrastructure.Services
                     session.StartTime, session.EndTime, session.Id);
             var previous = session.Status;
             session.Status = parsed;
+            session.LastModified = DateTime.UtcNow;
             await _db.SaveChangesAsync();
 
             if (previous != parsed)

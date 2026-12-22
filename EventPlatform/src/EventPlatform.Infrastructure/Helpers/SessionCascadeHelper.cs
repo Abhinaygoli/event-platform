@@ -1,4 +1,5 @@
-﻿using System;
+﻿using EventPlatform.Domain.Entities;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -17,12 +18,19 @@ namespace EventPlatform.Infrastructure.Helpers
         public static void MarkSessionDeleted(Domain.Entities.Session session)
         {
             session.IsDeleted = true;
+            session.LastModified = DateTime.UtcNow;
 
             foreach (var agendaItem in session.AgendaItems)
+            {
                 agendaItem.IsDeleted = true;
+                agendaItem.LastModified = DateTime.UtcNow;
+            }
 
             foreach (var favorite in session.Favorites)
+            {
                 favorite.IsDeleted = true;
+                favorite.LastModified = DateTime.UtcNow;
+            }
         }
     }
 }

@@ -15,6 +15,8 @@ namespace EventPlatform.Domain.Entities
         public string? Designation { get; set; }
         public string? PhotoUrl { get; set; }
         public string? LinkedInUrl { get; set; }
+        public DateTime? CreatedAt { get; set; } = DateTime.UtcNow;  
+        public DateTime? LastModified { get; set; }
 
         // Navigation
         public User User { get; set; } = null!;

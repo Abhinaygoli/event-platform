@@ -62,6 +62,19 @@ namespace EventPlatform.API.Controllers
             await _notifications.MarkAllUnreadAsync(User.GetUserId());
             return NoContent();
         }
+        [HttpDelete("{id:guid}")]
+        public async Task<IActionResult> Delete(Guid id) 
+        {
+            await _notifications.DeleteAsync(User.GetUserId(), id); 
+            return NoContent(); 
+        }
+
+        [HttpDelete]
+        public async Task<IActionResult> DeleteAll() 
+        { 
+            await _notifications.DeleteAllAsync(User.GetUserId()); 
+            return NoContent(); 
+        }
 
         [HttpPost("{eventId:guid}/announcements")]
         [Authorize(Roles = "Admin")]       // same attribute your other admin endpoints use

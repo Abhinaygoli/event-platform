@@ -15,11 +15,10 @@ namespace EventPlatform.Domain.Entities
         public string Type { get; set; } = string.Empty;
         public bool IsRead { get; set; } = false;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-
+        public DateTime? LastModified { get; set; }
+        public bool IsDeleted { get; set; } = false;
         public Guid? EventId { get; set; } 
-
         public Guid? SessionId { get; set; }
-
         // Navigation
         public User User { get; set; } = null!;
     }

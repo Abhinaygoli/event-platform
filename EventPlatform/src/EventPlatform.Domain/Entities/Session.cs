@@ -21,6 +21,7 @@ namespace EventPlatform.Domain.Entities
         public SessionStatus Status { get; set; } = SessionStatus.Upcoming;
         public int MaxCapacity { get; set; } = 100;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime? LastModified { get; set; }
 
         public bool IsDeleted { get; set; } = false;
 

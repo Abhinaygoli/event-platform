@@ -1,12 +1,20 @@
 ﻿const NotificationBell = (() => {
     const PAGE = 20;
+    // Where a Welcome notification takes you. Change this to your attendee landing page.
+    const DASHBOARD_URL = '/attendee/agenda';
+
     let items = [], unread = 0, hasMore = false, loadingMore = false;
-    let root, bellBtn, badge, list, readAllBtn, unreadAllBtn;
+    let root, bellBtn, badge, list, readAllBtn, unreadAllBtn, deleteAllBtn, confirmTimer = null;
 
     const svg = p => `<svg viewBox="0 0 24 24" fill="yellow" stroke="yellow" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
     const ICON_BELL = svg('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>');
     const ICON_CHECK = svg('<path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor"/>');                                      // mark as read
     const ICON_DOT = svg('<circle cx="12" cy="12" r="5" fill="currentColor" stroke="none"/>'); // mark as unread
+    const ICON_TRASH = svg(                                                                                                        // delete
+        '<path d="M3 6h18" fill="none" stroke="currentColor"/>' +
+        '<path d="M8 6V4h8v2" fill="none" stroke="currentColor"/>' +
+        '<path d="M19 6l-1 14H6L5 6" fill="none" stroke="currentColor"/>' +
+        '<path d="M10 11v6M14 11v6" fill="none" stroke="currentColor"/>');
 
     const esc = s => String(s ?? '').replace(/[&<>"']/g,
         c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,6 +35,7 @@
         bellBtn.setAttribute('aria-label', unread ? `Notifications, ${unread} unread` : 'Notifications');
         readAllBtn.hidden = unread === 0;
         unreadAllBtn.hidden = items.length === 0 || (!hasMore && items.every(n => !n.isRead));
+        deleteAllBtn.hidden = items.length === 0;
 
         if (!items.length) {
             list.innerHTML = '<div class="notif-empty">You\'re all caught up</div>';
@@ -47,6 +56,9 @@
                     title="${n.isRead ? 'Mark as unread' : 'Mark as read'}"
                     aria-label="${n.isRead ? 'Mark as unread' : 'Mark as read'}">
               ${n.isRead ? ICON_DOT : ICON_CHECK}
+            </button>
+            <button class="notif-delete" data-id="${n.id}" title="Delete" aria-label="Delete notification">
+              ${ICON_TRASH}
             </button>
           </div>`).join('');
 
@@ -70,7 +82,8 @@
         if (loadingMore || !hasMore) return;
         loadingMore = true; render();
         try {
-            // skip = items.length works because realtime items are prepended locally too;
+            // skip = items.length works because realtime items are prepended locally too and deleted
+            // items are removed locally and excluded by the server;
             // dedupe by id covers a race with an in-flight push
             const data = await apiFetch(`/api/notifications?skip=${items.length}&take=${PAGE}`);
             const seen = new Set(items.map(n => n.id));
@@ -100,6 +113,7 @@
     // Every notification, including ones not loaded yet
     async function setAll(read) {
         if (!items.length) return;
+        disarmDeleteAll();
         const prev = items.map(n => n.isRead), prevUnread = unread;
         items.forEach(n => n.isRead = read);
         unread = read ? 0 : Math.max(unread, items.length);
@@ -119,6 +133,50 @@
         }
     }
 
+    // One item: removed straight away, put back in the same place if the request fails
+    async function deleteOne(id) {
+        const index = items.findIndex(x => x.id === id);
+        if (index < 0) return;
+        const [removed] = items.splice(index, 1);
+        if (!removed.isRead) unread = Math.max(0, unread - 1);
+        render();
+        try {
+            await apiFetch(`/api/notifications/${id}`, { method: 'DELETE' });
+        } catch {
+            items.splice(index, 0, removed);
+            if (!removed.isRead) unread++;
+            render();
+            showToast('Could not delete the notification. Please try again.', 'error');
+            return;
+        }
+        // The list may now be too short to scroll, so top it up from the server
+        if (hasMore && items.length < PAGE) loadMore();
+    }
+
+    // Every notification, including ones not loaded yet
+    async function deleteAll() {
+        if (!items.length) return;
+        const prev = items, prevUnread = unread, prevMore = hasMore;
+        items = []; unread = 0; hasMore = false;
+        render();
+        try {
+            await apiFetch('/api/notifications', { method: 'DELETE' });
+        } catch {
+            items = prev; unread = prevUnread; hasMore = prevMore;
+            render();
+            showToast('Could not delete the notifications. Please try again.', 'error');
+        }
+    }
+
+    // "Delete all" needs a second click to confirm; it resets itself after a few seconds
+    function disarmDeleteAll() {
+        clearTimeout(confirmTimer);
+        confirmTimer = null;
+        if (!deleteAllBtn) return;
+        deleteAllBtn.classList.remove('armed');
+        deleteAllBtn.textContent = 'Delete all';
+    }
+
     function init(containerId = 'notif-bell') {
         if (!['Attendee', 'Speaker'].includes(Auth.getRole())) { return; }
         root = document.getElementById(containerId);
@@ -132,6 +190,7 @@
               <span class="notif-actions">
                 <button class="notif-readall">Mark all read</button>
                 <button class="notif-unreadall">Mark all unread</button>
+                <button class="notif-deleteall">Delete all</button>
               </span>
             </div>
             <div class="notif-list"></div>
@@ -142,25 +201,43 @@
         list = root.querySelector('.notif-list');
         readAllBtn = root.querySelector('.notif-readall');
         unreadAllBtn = root.querySelector('.notif-unreadall');
+        deleteAllBtn = root.querySelector('.notif-deleteall');
         const panel = root.querySelector('.notif-panel');
 
         const setOpen = open => {
             panel.hidden = !open;
             bellBtn.setAttribute('aria-expanded', String(open));
             if (open) render();                       // refresh the "5m ago" labels
+            else disarmDeleteAll();
         };
         bellBtn.onclick = e => { e.stopPropagation(); setOpen(panel.hidden); };
-        document.addEventListener('click', e => { if (!root.contains(e.target)) setOpen(false); });
+
+        // composedPath() is captured when the click happens, so a click on a button that the list
+        // re-render has since removed (mark read, delete) still counts as inside the bell
+        document.addEventListener('click', e => { if (!e.composedPath().includes(root)) setOpen(false); });
         document.addEventListener('keydown', e => { if (e.key === 'Escape') setOpen(false); });
 
         readAllBtn.onclick = () => setAll(true);
         unreadAllBtn.onclick = () => setAll(false);
+        deleteAllBtn.onclick = () => {
+            if (!deleteAllBtn.classList.contains('armed')) {
+                deleteAllBtn.classList.add('armed');
+                deleteAllBtn.textContent = 'Click again to confirm';
+                confirmTimer = setTimeout(disarmDeleteAll, 4000);
+                return;
+            }
+            disarmDeleteAll();
+            deleteAll();
+        };
 
         list.addEventListener('scroll', () => {
             if (list.scrollTop + list.clientHeight >= list.scrollHeight - 80) loadMore();
         });
 
         list.addEventListener('click', e => {
+            const del = e.target.closest('.notif-delete');
+            if (del) { deleteOne(del.dataset.id); return; }
+
             const toggle = e.target.closest('.notif-toggle');
             if (toggle) {
                 const n = items.find(x => x.id === toggle.dataset.id);
@@ -170,6 +247,13 @@
             const el = e.target.closest('.notif-item');
             if (!el) return;
             setRead(el.dataset.id, true);
+
+            // Welcome has no event or session: it opens the dashboard instead
+            if (el.dataset.type === 'Welcome') {
+                setOpen(false);
+                if (location.pathname.replace(/\/+$/, '') !== DASHBOARD_URL) window.location.href = DASHBOARD_URL;
+                return;
+            }
 
             const eventId = el.dataset.event, sessionId = el.dataset.session;
             if (!eventId || el.dataset.type === 'EventCancelled') return;
@@ -205,6 +289,14 @@
             else items.forEach(n => n.isRead = d.isRead);
             unread = d.unreadCount;
             render();
+        });
+        // deleted in another tab or device: remove it locally, no API call
+        Realtime.on('notificationsDeleted', d => {
+            if (d.id) items = items.filter(n => n.id !== d.id);
+            else { items = []; hasMore = false; }
+            unread = d.unreadCount;
+            render();
+            if (d.id && hasMore && items.length < PAGE) loadMore();
         });
         Realtime.on('resync', () => load().catch(() => { }));   // catch up after being offline
 

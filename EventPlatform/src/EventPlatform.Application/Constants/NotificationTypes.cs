@@ -18,5 +18,6 @@ namespace EventPlatform.Application.Constants
         public const string Announcement = "Announcement";
         public const string SpeakerAssigned = "SpeakerAssigned";
         public const string SpeakerMilestone = "SpeakerMilestone";
+        public const string Welcome = "Welcome";
     }
 }

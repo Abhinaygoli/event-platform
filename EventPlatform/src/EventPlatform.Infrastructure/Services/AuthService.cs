@@ -1,8 +1,6 @@
-﻿using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
-using System.Security.Cryptography;
-using System.Text;
+﻿using EventPlatform.Application.Constants;
 using EventPlatform.Application.DTOs.Auth;
+using EventPlatform.Application.Interfaces;
 using EventPlatform.Domain.Entities;
 using EventPlatform.Domain.Enums;
 using EventPlatform.Infrastructure.Data;
@@ -11,9 +9,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using System;
 using System.Collections.Generic;
+using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Tasks;
-using EventPlatform.Application.Interfaces;
 
 namespace EventPlatform.Infrastructure.Services
 {
@@ -21,11 +22,13 @@ namespace EventPlatform.Infrastructure.Services
     {
         private readonly AppDbContext _db;
         private readonly IConfiguration _config;
+        private readonly INotificationService _notifications;
 
-        public AuthService(AppDbContext db, IConfiguration config)
+        public AuthService(AppDbContext db, IConfiguration config, INotificationService notifications)
         {
             _db = db;
             _config = config;
+            _notifications = notifications;
         }
 
         //Register
@@ -51,7 +54,9 @@ namespace EventPlatform.Infrastructure.Services
 
             _db.Users.Add(user);
             await _db.SaveChangesAsync();
-
+            if (user.Role == UserRole.Attendee)
+                await _notifications.NotifyUsersAsync(new[] { user.Id }, null, NotificationTypes.Welcome,
+                    "Welcome to EventPlatform! Browse upcoming events and register to build your agenda.");
             return await GenerateTokensAsync(user);
         }
 
@@ -67,7 +72,10 @@ namespace EventPlatform.Infrastructure.Services
 
             if (user == null || !BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
                 throw new UnauthorizedAccessException("Invalid email or password.");
-
+            if (user.Role == UserRole.Attendee &&
+                !await _db.Notifications.IgnoreQueryFilters().AnyAsync(n => n.UserId == user.Id && n.Type == NotificationTypes.Welcome))
+                            await _notifications.NotifyUsersAsync(new[] { user.Id }, null, NotificationTypes.Welcome,
+                                "Welcome to EventPlatform! Browse upcoming events and register to build your agenda.");
             return await GenerateTokensAsync(user);
         }
 
@@ -91,13 +99,14 @@ namespace EventPlatform.Infrastructure.Services
                     .FirstOrDefaultAsync(u => u.RefreshToken == refreshToken);
 
                 if (suspectedUser != null)
-                {
-                    // Attacker may have used a stolen token after it expired.
-                    // Revoke the entire session to protect the legitimate user.
-                    suspectedUser.RefreshToken = null;
-                    suspectedUser.RefreshTokenExpiry = null;
-                    await _db.SaveChangesAsync();
-                }
+                        {
+                            // Attacker may have used a stolen token after it expired.
+                            // Revoke the entire session to protect the legitimate user.
+                            suspectedUser.RefreshToken = null;
+                            suspectedUser.RefreshTokenExpiry = null;
+                            suspectedUser.LastModified = DateTime.UtcNow;
+                            await _db.SaveChangesAsync();
+                        }
 
                 throw new UnauthorizedAccessException("Invalid or expired refresh token.");
             }
@@ -117,6 +126,7 @@ namespace EventPlatform.Infrastructure.Services
 
             user.RefreshToken = null;
             user.RefreshTokenExpiry = null;
+            user.LastModified = DateTime.UtcNow;
             await _db.SaveChangesAsync();
         }
 
@@ -159,6 +169,7 @@ namespace EventPlatform.Infrastructure.Services
             // Rotation: overwrite old refresh token in DB with new one
             user.RefreshToken = refreshToken;
             user.RefreshTokenExpiry = DateTime.UtcNow.AddDays(refreshExpiryDays);
+            user.LastModified = DateTime.UtcNow;
             await _db.SaveChangesAsync();
 
             // Response DTO — refresh token NOT included here

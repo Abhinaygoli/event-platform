@@ -15,6 +15,8 @@ namespace EventPlatform.Application.Interfaces
         Task MarkAllReadAsync(Guid userId);
         Task MarkUnreadAsync(Guid userId, Guid id);
         Task MarkAllUnreadAsync(Guid userId);
+        Task DeleteAsync(Guid userId, Guid id);
+        Task DeleteAllAsync(Guid userId);
 
         // Triggers. They never throw: a notification failure must not fail the admin's action.
         Task NotifySessionAgendaUsersAsync(Guid sessionId, Guid eventId, string type, string message);

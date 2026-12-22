@@ -12,6 +12,7 @@ namespace EventPlatform.Domain.Entities
         public Guid UserId { get; set; }
         public Guid SessionId { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime? LastModified { get; set; }
 
         public bool IsDeleted { get; set; } = false;
         // Navigation

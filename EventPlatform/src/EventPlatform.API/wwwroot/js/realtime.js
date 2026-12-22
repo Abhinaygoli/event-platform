@@ -37,6 +37,7 @@ const Realtime = (() => {
         c.on('SessionCountsChanged', d => emit('counts', d));
         c.on('SessionsChanged', d => emit('sessionsChanged', d));
         c.on('NotificationsChanged', d => emit('notificationsChanged', d));
+        c.on('NotificationsDeleted', d => emit('notificationsDeleted', d));
         c.on('MyListChanged', d => emit('myListChanged', d));
         c.on('SpeakerSessionsChanged', d => emit('speakerSessionsChanged', d));
         c.onreconnected(async () => { await rejoin(); emit('resync'); });

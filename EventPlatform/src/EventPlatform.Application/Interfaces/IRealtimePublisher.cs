@@ -15,5 +15,6 @@ namespace EventPlatform.Application.Interfaces
         Task PushNotificationsChangedAsync(Guid userId, Guid? id, bool isRead, int unreadCount);
         Task PushMyListChangedAsync(Guid userId, string kind, Guid sessionId, bool added);
         Task PushSpeakerSessionsChangedAsync(Guid speakerUserId, string? fromTab, string? toTab);
+        Task PushNotificationsDeletedAsync(Guid userId, Guid? id, int unreadCount);
     }
 }

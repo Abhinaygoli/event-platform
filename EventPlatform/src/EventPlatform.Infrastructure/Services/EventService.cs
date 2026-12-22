@@ -280,6 +280,7 @@ namespace EventPlatform.Infrastructure.Services
                 ev.EndDate = dto.EndDate;
                 ev.Location = dto.Location;
             }
+            ev.LastModified = DateTime.UtcNow;
             await _db.SaveChangesAsync();
             // sessions cancelled by the date change: tell the people who had them in their agenda
             foreach (var cs in cancelledSessions)
@@ -320,13 +321,16 @@ namespace EventPlatform.Infrastructure.Services
 
             // Mark all registrations for this event
             foreach (var registration in ev.Registrations)
+            {
                 registration.IsDeleted = true;
+                registration.LastModified = DateTime.UtcNow;
+            }
 
             // Cascade each session using the SHARED helper —
             // the exact same logic SessionService.DeleteAsync uses
             foreach (var session in ev.Sessions)
                 SessionCascadeHelper.MarkSessionDeleted(session);
-
+            ev.LastModified = DateTime.UtcNow;
             await _db.SaveChangesAsync();
             await _notifications.NotifyUsersAsync(registrantIds, null,
                 NotificationTypes.EventCancelled, $"Event \"{ev.Title}\" has been cancelled.");
@@ -356,6 +360,7 @@ namespace EventPlatform.Infrastructure.Services
             {
                 existing.IsDeleted = false;
                 existing.RegisteredAt = DateTime.UtcNow;
+                existing.LastModified = DateTime.UtcNow;
             }
             else
             {
@@ -378,10 +383,19 @@ namespace EventPlatform.Infrastructure.Services
                     .Where(a => a.UserId == userId && a.Session.EventId == eventId).ToListAsync();
                 var favs = await _db.Favorites
                     .Where(f => f.UserId == userId && f.Session.EventId == eventId).ToListAsync();
-                foreach (var a in agenda) a.IsDeleted = true;
-                foreach (var f in favs) f.IsDeleted = true;
+                foreach (var a in agenda) 
+                { 
+                    a.IsDeleted = true;
+                    a.LastModified = DateTime.UtcNow;
+                }
+                foreach (var f in favs) 
+                { 
+                    f.IsDeleted = true;
+                    f.LastModified = DateTime.UtcNow;
+                }
 
                 reg.IsDeleted = true;
+                reg.LastModified = DateTime.UtcNow;
                 await _db.SaveChangesAsync();
             }
             return new EventRegistrationResponseDto("Successfully unregistered from event.", await RegistrationCountAsync(eventId));

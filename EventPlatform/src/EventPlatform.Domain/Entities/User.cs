@@ -17,6 +17,7 @@ namespace EventPlatform.Domain.Entities
         public string? RefreshToken { get; set; }
         public DateTime? RefreshTokenExpiry { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime? LastModified { get; set; }
 
         // Navigation
         public Speaker? Speaker { get; set; }

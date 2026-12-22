@@ -44,6 +44,9 @@ namespace EventPlatform.Infrastructure.Data
             modelBuilder.Entity<Favorite>()
                 .HasQueryFilter(f => !f.IsDeleted);
 
+            modelBuilder.Entity<Notification>()
+                .HasQueryFilter(n => !n.IsDeleted);
+
             //User
             modelBuilder.Entity<User>(e =>
             {

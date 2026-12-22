@@ -17,6 +17,7 @@ namespace EventPlatform.Domain.Entities
         public string? BannerUrl { get; set; }
         public Guid CreatedBy { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime? LastModified { get; set; }
 
         public bool IsDeleted { get; set; } = false;
         // Navigation
