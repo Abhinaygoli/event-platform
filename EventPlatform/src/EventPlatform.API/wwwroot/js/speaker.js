@@ -13,6 +13,8 @@ async function loadSpeakerProfile() {
 
     } catch {
         // No profile yet
+        speakerProfile = null;
+        updateSpeakerProfileSaveButton();
         display.innerHTML = `
             <div class="empty-state">
               <div class="empty-icon">👤</div>
@@ -28,6 +30,10 @@ async function loadSpeakerProfile() {
 async function handleSaveProfile(e) {
     e.preventDefault();
     const btn = document.getElementById('save-profile-btn');
+    if (speakerProfile && !hasSpeakerProfileChanges()) {
+        showToast('No changes to save.', 'info');
+        return;
+    }
     btn.classList.add('btn-loading'); btn.disabled = true;
 
     let bio = document.getElementById('sp-bio').value.trim();
@@ -77,7 +83,25 @@ async function handleSaveProfile(e) {
     } catch (err) {
         showToast(err.message, 'error');
     } finally {
-        btn.classList.remove('btn-loading'); btn.disabled = false;
+        btn.classList.remove('btn-loading');
+        updateSpeakerProfileSaveButton();
+    }
+}
+
+function hasSpeakerProfileChanges() {
+    if (!speakerProfile) return true;
+    return document.getElementById('sp-bio').value.trim() !== (speakerProfile.bio || '').trim() ||
+        document.getElementById('sp-company').value.trim() !== (speakerProfile.company || '').trim() ||
+        document.getElementById('sp-designation').value.trim() !== (speakerProfile.designation || '').trim() ||
+        document.getElementById('sp-photo').value.trim() !== (speakerProfile.photoUrl || '').trim() ||
+        document.getElementById('sp-linkedin').value.trim() !== (speakerProfile.linkedInUrl || '').trim();
+}
+
+function updateSpeakerProfileSaveButton() {
+    const button = document.getElementById('save-profile-btn');
+    if (button) {
+        button.disabled = button.classList.contains('btn-loading') ||
+            (speakerProfile !== null && !hasSpeakerProfileChanges());
     }
 }
 
@@ -142,4 +166,12 @@ function loadSpeakerData(display, speakerProfile) {
     document.getElementById('sp-photo').value = speakerProfile.photoUrl || '';
     document.getElementById('sp-linkedin').value = speakerProfile.linkedInUrl || '';
     document.getElementById('profile-modal-title').textContent = 'Edit Profile';
+
+    const form = document.getElementById('save-profile-btn').form;
+    if (!form.dataset.changeTracking) {
+        form.addEventListener('input', updateSpeakerProfileSaveButton);
+        form.addEventListener('change', updateSpeakerProfileSaveButton);
+        form.dataset.changeTracking = 'true';
+    }
+    updateSpeakerProfileSaveButton();
 }
