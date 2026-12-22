@@ -33,12 +33,27 @@ async function loadSessionsForEvent(eventId, page = 1, status, pageSize = 5, opt
 
         renderSessions(data.items, data.totalCount, data.attendeeCount, container, data.isRegistered);
         const urlDriven = typeof goToEventSessionsPage === 'function';
+        const navigateToPage = async (targetPage) => {
+            if (urlDriven) {
+                await goToEventSessionsPage(targetPage);
+            } else {
+                await loadSessionsForEvent(eventId, targetPage, status, pageSize);
+            }
+            document.getElementById('sessions-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
         renderPagination(data, 'sessions-pagination',
-            (p) => urlDriven ? goToEventSessionsPage(p) : loadSessionsForEvent(eventId, p, status, pageSize), {
+            navigateToPage, {
             showPageSizeSelector: true,
             showItemCount: true,
             pageSizes: [5, 10, 15, 20],
-            onPageSizeChange: (newSize) => urlDriven ? setEventSessionsPageSize(newSize) : loadSessionsForEvent(eventId, 1, status, newSize)
+            onPageSizeChange: async (newSize) => {
+                if (urlDriven) {
+                    await setEventSessionsPageSize(newSize);
+                } else {
+                    await loadSessionsForEvent(eventId, 1, status, newSize);
+                }
+                document.getElementById('sessions-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
         });
     } catch (err) {
         container.innerHTML = `<div class="error-state">${err.message + eventId + page + status}</div>`;
@@ -156,6 +171,19 @@ function attendeeSessionActions(s) {
     return chips ? `<div class="session-actions">${chips}</div>` : '';
 }
 
+function openCreateSession() {
+    const eventStartDate = document.getElementById('create-session-event-startDate').value;
+    const eventEndDate = document.getElementById('create-session-event-endDate').value;
+    const startInput = document.getElementById('s-start');
+    const endInput = document.getElementById('s-end');
+
+    startInput.min = eventStartDate;
+    startInput.max = eventEndDate;
+    endInput.min = eventStartDate;
+    endInput.max = eventEndDate;
+    openModal('session-modal');
+}
+
 // ── Admin: open edit session modal (pre-filled) ───────────────
 function openEditSession(session, eventStartDate, eventEndDate) {
     let isPast = session.status === 'Completed' || session.status === 'Cancelled';
@@ -182,11 +210,22 @@ function openEditSession(session, eventStartDate, eventEndDate) {
     const modal = document.getElementById('edit-session-modal');
     modal.dataset.originalStart = session.startTime;
     modal.dataset.originalEnd = session.endTime;
-    modal.dataset.originalTitle = session.title || '';
-    modal.dataset.originalRoom = session.room || '';
+    modal.dataset.originalTitle = (session.title || '').trim();
+    modal.dataset.originalDescription = (session.description || '').trim();
+    modal.dataset.originalTags = (session.tags || '').trim();
+    modal.dataset.originalRoom = (session.room || '').trim();
     modal.dataset.originalSpeakerId = session.speakerId || '';
-    modal.dataset.originalCapacity = session.maxCapacity ?? 100;
+    modal.dataset.originalCapacity = session.maxCapacity || 100;
     modal.dataset.status = session.status;
+    modal.dataset.originalStartInput = startInput.value;
+    modal.dataset.originalEndInput = endInput.value;
+
+    const form = modal.querySelector('form');
+    if (!form.dataset.changeTracking) {
+        form.addEventListener('input', updateEditSessionSaveButton);
+        form.addEventListener('change', updateEditSessionSaveButton);
+        form.dataset.changeTracking = 'true';
+    }
 
     startInput.min = toLocalDatetimeInput(eventStartDate);
     startInput.max = toLocalDatetimeInput(eventEndDate);
@@ -226,12 +265,34 @@ function openEditSession(session, eventStartDate, eventEndDate) {
         showToast(`This session is ${session.status}. Some fields are locked to protect session history.`);
     }
     openModal('edit-session-modal');
+    updateEditSessionSaveButton();
+}
+
+function hasEditSessionChanges() {
+    const modal = document.getElementById('edit-session-modal');
+    return document.getElementById('edit-s-title').value.trim() !== modal.dataset.originalTitle ||
+        document.getElementById('edit-s-description').value.trim() !== modal.dataset.originalDescription ||
+        document.getElementById('edit-s-tags').value.trim() !== modal.dataset.originalTags ||
+        document.getElementById('edit-s-start').value !== modal.dataset.originalStartInput ||
+        document.getElementById('edit-s-end').value !== modal.dataset.originalEndInput ||
+        document.getElementById('edit-s-speaker').value !== modal.dataset.originalSpeakerId ||
+        document.getElementById('edit-s-room').value.trim() !== modal.dataset.originalRoom ||
+        parseInt(document.getElementById('edit-s-capacity').value) !== parseInt(modal.dataset.originalCapacity);
+}
+
+function updateEditSessionSaveButton() {
+    const button = document.getElementById('edit-session-btn');
+    if (button) button.disabled = !hasEditSessionChanges();
 }
 
 // ── Admin: submit edit session form ──────────────────────────
 async function handleEditSession(e) {
     e.preventDefault();
     const btn = document.getElementById('edit-session-btn');
+    if (!hasEditSessionChanges()) {
+        showToast('No changes to save.', 'info');
+        return;
+    }
     btn.classList.add('btn-loading');
     btn.disabled = true;
 

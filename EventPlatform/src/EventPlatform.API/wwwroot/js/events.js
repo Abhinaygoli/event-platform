@@ -171,8 +171,22 @@ function openEditEvent(event) {
     document.getElementById('edit-ev-end').value = toLocalDatetimeInput(event.endDate);
 
     // Stash the original date values so we can determine if event moved tabs
-    document.getElementById('edit-event-modal').dataset.originalStart = event.startDate;
-    document.getElementById('edit-event-modal').dataset.originalEnd = event.endDate;
+    const modal = document.getElementById('edit-event-modal');
+    modal.dataset.originalStart = event.startDate;
+    modal.dataset.originalEnd = event.endDate;
+    modal.dataset.originalTitle = (event.title || '').trim();
+    modal.dataset.originalDescription = (event.description || '').trim();
+    modal.dataset.originalLocation = (event.location || '').trim();
+    modal.dataset.originalBanner = (event.bannerUrl || '').trim();
+    modal.dataset.originalStartInput = document.getElementById('edit-ev-start').value;
+    modal.dataset.originalEndInput = document.getElementById('edit-ev-end').value;
+
+    const form = modal.querySelector('form');
+    if (!form.dataset.changeTracking) {
+        form.addEventListener('input', updateEditEventSaveButton);
+        form.addEventListener('change', updateEditEventSaveButton);
+        form.dataset.changeTracking = 'true';
+    }
 
     // Disable fields if event is live or past
     document.getElementById('edit-ev-title').disabled = isPast;
@@ -185,6 +199,22 @@ function openEditEvent(event) {
     }
 
     openModal('edit-event-modal');
+    updateEditEventSaveButton();
+}
+
+function hasEditEventChanges() {
+    const modal = document.getElementById('edit-event-modal');
+    return document.getElementById('edit-ev-title').value.trim() !== modal.dataset.originalTitle ||
+        document.getElementById('edit-ev-description').value.trim() !== modal.dataset.originalDescription ||
+        document.getElementById('edit-ev-location').value.trim() !== modal.dataset.originalLocation ||
+        document.getElementById('edit-ev-banner').value.trim() !== modal.dataset.originalBanner ||
+        document.getElementById('edit-ev-start').value !== modal.dataset.originalStartInput ||
+        document.getElementById('edit-ev-end').value !== modal.dataset.originalEndInput;
+}
+
+function updateEditEventSaveButton() {
+    const button = document.getElementById('edit-event-btn');
+    if (button) button.disabled = !hasEditEventChanges();
 }
 
 // ── Admin: create event form ──────────────────────────────────
@@ -334,6 +364,10 @@ async function handleEventSaveSuccess(reloadSessions, updatedEvent, { newStartUt
 async function handleEditEvent(e) {
     e.preventDefault();
     const btn = document.getElementById('edit-event-btn');
+    if (!hasEditEventChanges()) {
+        showToast('No changes to save.', 'info');
+        return;
+    }
     btn.classList.add('btn-loading');
     btn.disabled = true;
 
