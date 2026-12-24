@@ -69,6 +69,7 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddSingleton<IRealtimePublisher, SignalRRealtimePublisher>();
 builder.Services.AddHostedService<SessionLifecycleService>();
 builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
+builder.Services.AddSingleton<ILifecycleSchedule, LifecycleSchedule>();
 builder.Services.AddControllers();
 
 builder.Services.AddEndpointsApiExplorer();

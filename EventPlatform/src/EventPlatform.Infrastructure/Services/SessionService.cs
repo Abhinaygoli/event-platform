@@ -23,14 +23,16 @@ namespace EventPlatform.Infrastructure.Services
     {
         private readonly AppDbContext _db;
         private readonly INotificationService _notifications;
+        private readonly ILifecycleSchedule _lifecycle;
 
         private readonly IRealtimePublisher _realtime;
 
         /// <summary>Initializes session operations with persistence, notifications, and realtime publishing.</summary>
-        public SessionService(AppDbContext db, INotificationService notifications, IRealtimePublisher realtime)
+        public SessionService(AppDbContext db, INotificationService notifications, ILifecycleSchedule lifecycle, IRealtimePublisher realtime)
         {
             _db = db;
             _notifications = notifications;
+            _lifecycle = lifecycle;
             _realtime = realtime;
         }
 
@@ -167,6 +169,7 @@ namespace EventPlatform.Infrastructure.Services
 
             _db.Sessions.Add(session);
             await _db.SaveChangesAsync();
+            _lifecycle.Register(session.StartTime, session.EndTime);
             await _notifications.NotifyEventRegistrantsAsync(session.EventId,
                 NotificationTypes.SessionAdded, $"New session added: \"{session.Title}\".", session.Id);
             await _realtime.PushSessionsChangedAsync(session.EventId, session.Id, null, "upcoming",
@@ -265,6 +268,7 @@ namespace EventPlatform.Infrastructure.Services
                 session.MaxCapacity = dto.MaxCapacity;
             session.LastModified = DateTime.UtcNow;
             await _db.SaveChangesAsync();
+            if (timeChanged) _lifecycle.Register(session.StartTime, session.EndTime);
             var change = (timeChanged, roomChanged) switch
             {
                 (true, true) => $"has been rescheduled and moved to {(string.IsNullOrWhiteSpace(session.Room) ? "a new room" : session.Room)}",
@@ -339,7 +343,7 @@ namespace EventPlatform.Infrastructure.Services
             session.Status = parsed;
             session.LastModified = DateTime.UtcNow;
             await _db.SaveChangesAsync();
-
+            if (parsed != SessionStatus.Cancelled) _lifecycle.Register(session.StartTime, session.EndTime);
             if (previous != parsed)
             {
                 var (type, msg) = parsed switch

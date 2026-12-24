@@ -127,25 +127,15 @@ async function requireAuthWithRefresh() {
     }
 
     // Step 3: token expired → try silent refresh via HttpOnly cookie
-    try {
-        const res = await fetch('/api/auth/refresh', {
-            method: 'POST',
-            credentials: 'include', // sends HttpOnly cookie automatically
-            headers: { 'Content-Type': 'application/json' }
-        });
-
-        if (!res.ok) throw new Error('Refresh failed');
-
-        const data = await res.json();
-        Auth.setTokens(data); // save new access token
-        return true;          // continue loading dashboard
-
-    } catch {
-        // Refresh failed — session fully expired
+    const r = await refreshWithRetry();
+    if (r.status === 'ok') return true;
+    if (r.status === 'rejected') {          // the server says the session is over
         Auth.clearLocal();
         location.replace(Router.loginUrl());
         return false;
     }
+    showToast('Cannot reach the server right now. Please refresh in a moment.', 'error');
+    return false;                            // keep the session; nothing was cleared
 }
 
 // ── Refresh token interceptor ─────────────────────────────────
@@ -164,22 +154,13 @@ function _processQueue(error, token = null) {
 
 // Exchange the HttpOnly refresh cookie for a new access token.
 async function tryRefreshToken() {
-    // No body needed — browser sends the HttpOnly cookie automatically
-    // credentials: 'include' is required for cross-origin cookie sending
-    const res = await fetch(`${API_BASE}/api/auth/refresh`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' }
-        // No body — server reads cookie from Request.Cookies["ep_refresh_token"]
-    });
-
-    if (!res.ok) {
-        throw new Error('Session expired. Please log in again.');
-    }
-
-    const data = await res.json();
-    Auth.setTokens(data); // saves new access token + user info
-    return data.accessToken;
+    const r = await refreshWithRetry();
+    if (r.status === 'ok') return r.token;
+    const err = new Error(r.status === 'rejected'
+        ? 'Session expired. Please log in again.'
+        : 'Unable to reach the server. Please try again in a moment.');
+    err.sessionEnded = r.status === 'rejected';
+    throw err;
 }
 
 // ── Core API fetch with 401 auto-refresh ──────────────────────
@@ -231,6 +212,7 @@ async function apiFetch(endpoint, options = {}) {
             _processQueue(null, newToken); // unblock queued requests
         } catch (refreshErr) {
             _processQueue(refreshErr, null);
+            if (!refreshErr.sessionEnded) throw refreshErr;   // server unreachable: keep the session
             if (hadToken) {
                 // Had a session and it ended: tell the user
                 showToast('Your session has expired. Please log in again.', 'error');
@@ -499,6 +481,61 @@ function checkAuthChange() {
     showToast(now.userId ? 'Your account changed in another tab. Refreshing…'
         : 'You were signed out in another tab. Refreshing…', 'warning');
     setTimeout(() => location.reload(), 1500);
+}
+
+// Free hosting can take about a minute to wake: wait for it instead of treating it as a failed login
+function showWakeBanner() {
+    if (!document.body || document.getElementById('wake-banner')) return;
+    const b = document.createElement('div');
+    b.id = 'wake-banner';
+    b.textContent = 'Waking up the server (free hosting). This can take up to a minute…';
+    b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:1000;padding:10px 16px;text-align:center;' +
+        'font-size:13px;background:var(--bg-surface);color:var(--text-primary);border-bottom:1px solid var(--border)';
+    document.body.appendChild(b);
+}
+const hideWakeBanner = () => document.getElementById('wake-banner')?.remove();
+
+async function waitForServer(maxMs = 90000) {
+    const start = Date.now();
+    while (Date.now() - start < maxMs) {
+        try {
+            const r = await fetch(`${API_BASE}/health`, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+            if (r.ok) { hideWakeBanner(); return true; }
+        } catch { /* still starting */ }
+        showWakeBanner();
+        await new Promise(r => setTimeout(r, 3000));
+    }
+    hideWakeBanner();
+    return false;
+}
+
+// 'ok' | 'rejected' (the server says the session is over) | 'unreachable' (network error, 5xx, still waking)
+async function refreshSession() {
+    let res;
+    try {
+        res = await fetch(`${API_BASE}/api/auth/refresh`, {
+            method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }
+        });
+    } catch { return { status: 'unreachable' }; }
+
+    if (res.status === 401 || res.status === 403) return { status: 'rejected' };
+    if (!res.ok) return { status: 'unreachable' };
+
+    const data = await res.json().catch(() => null);
+    if (!data || !data.accessToken) return { status: 'unreachable' };   // e.g. a proxy page instead of JSON
+    Auth.setTokens(data);
+    return { status: 'ok', token: data.accessToken };
+}
+
+// One refresh at a time: two parallel calls would both send the same token and the second would fail
+let _refreshPromise = null;
+const refreshSessionOnce = () => _refreshPromise ||= refreshSession().finally(() => { _refreshPromise = null; });
+
+async function refreshWithRetry() {
+    const first = await refreshSessionOnce();
+    if (first.status !== 'unreachable') return first;
+    if (!(await waitForServer())) return first;
+    return refreshSessionOnce();
 }
 
 // Recheck authentication when another tab changes relevant local-storage keys.
