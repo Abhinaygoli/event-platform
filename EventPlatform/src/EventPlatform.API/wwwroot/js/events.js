@@ -25,7 +25,13 @@ async function loadEvents(page = 1, pageSize = 12, status, searchKey, opts = {})
         currentEventsSearchKey = searchKey;
         currentEventsPageSize = pageSize;
 
-        const data = await apiFetch(`/api/events?page=${page}&pageSize=${pageSize}&status=${status}&searchKey=${searchKey}`);
+        const query = new URLSearchParams({
+            page: String(page),
+            pageSize: String(pageSize),
+            status: status || '',
+            searchKey: searchKey || ''
+        });
+        const data = await apiFetch(`/api/events?${query.toString()}`);
 
         // Handle empty page fallback (for delete operations on last item of a page)
         if (opts.onEmptyPageFallback && data.items.length === 0 && page > 1) {

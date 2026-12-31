@@ -87,6 +87,7 @@
                 (sp.designation ? '<div style="font-size:12px;color:var(--text-muted)">' + escapeHtml(sp.designation) + '</div>' : '') +
                 (sp.company ? '<div style="font-size:12px;color:var(--text-secondary)">' + escapeHtml(sp.company) + '</div>' : '') +
                 '<div style="font-size:11px;color:var(--text-muted);margin-top:4px">🎙 ' + sp.sessionCount + ' sessions</div>' +
+                '<a href="/speakers/' + encodeURIComponent(sp.id) + '" class="btn btn-ghost btn-sm" style="margin-top:10px">View profile</a>' +
                 '</div></div>';
         }).join('');
         if (select) {

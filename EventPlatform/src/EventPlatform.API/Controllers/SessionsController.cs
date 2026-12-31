@@ -26,6 +26,14 @@ namespace EventPlatform.API.Controllers
             return Ok(result);
         }
 
+        /// <summary>Gets public sessions assigned to a speaker (paged, excluding cancelled sessions).</summary>
+        [HttpGet("by-speaker/{speakerId:guid}")]
+        public async Task<IActionResult> GetBySpeaker(Guid speakerId, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
+        {
+            var result = await _sessionService.GetBySpeakerAsync(speakerId, page, pageSize);
+            return Ok(result);
+        }
+
         /// <summary>Gets paged sessions assigned to the authenticated speaker.</summary>
         [Authorize(Roles = "Speaker")]
         [HttpGet("my-sessions")]

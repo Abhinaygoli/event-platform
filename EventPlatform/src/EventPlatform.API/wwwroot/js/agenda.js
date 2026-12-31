@@ -364,10 +364,155 @@ function renderResults() {
             </div>
           </div>
           <span class="session-status status-${s._st.key}">${s._st.label}</span>
-          <button type="button" class="btn btn-ghost btn-sm"
-                  onclick="removeFromAgenda('${s.sessionId}', '${s.id}')">Remove</button>
+          <div class="agenda-item-actions">
+            <a href="/sessions/${encodeURIComponent(s.sessionId)}" class="btn btn-ghost btn-sm">Details</a>
+            <button type="button" class="btn btn-ghost remove-btn btn-sm"
+                    onclick="removeFromAgenda('${s.sessionId}', '${s.id}')">Remove</button>
+          </div>
         </div>`).join('')}
     </div>`;
+}
+
+function escapeIcsText(value) {
+    return String(value == null ? '' : value)
+        .replace(/\\/g, '\\\\')
+        .replace(/\r\n|\r|\n/g, '\\n')
+        .replace(/,/g, '\\,')
+        .replace(/;/g, '\\;');
+}
+
+function foldIcsLine(line) {
+    const encoder = new TextEncoder();
+    let result = '';
+    let segment = '';
+    let byteLength = 0;
+
+    for (const character of line) {
+        const characterLength = encoder.encode(character).length;
+        if (byteLength + characterLength > 75) {
+            result += segment + '\r\n';
+            segment = ' ';
+            byteLength = 1;
+        }
+        segment += character;
+        byteLength += characterLength;
+    }
+
+    return result + segment;
+}
+
+function toIcsUtc(dateValue) {
+    return new Date(dateValue).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+let agendaExportSessions = null;
+
+function renderAgendaPreview(sessions) {
+    const container = document.getElementById('agenda-preview-content');
+    const downloadButton = document.getElementById('agenda-ics-download-btn');
+    if (!sessions.length) {
+        container.innerHTML = '<div class="empty-state"><div class="empty-icon">📋</div><h3>No agenda sessions found</h3></div>';
+        downloadButton.disabled = true;
+        return;
+    }
+
+    container.innerHTML = '<p style="color:var(--text-secondary);margin:0 0 16px">' + sessions.length +
+        ' session' + (sessions.length === 1 ? '' : 's') + ' · times shown in your local time zone</p>' +
+        '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;text-align:left"><thead><tr>' +
+        ['Date & time', 'Session', 'Event', 'Speaker', 'Room'].map(function (heading) {
+            return '<th scope="col" style="padding:12px;border-bottom:1px solid var(--border);color:var(--text-muted);font-size:12px">' + heading + '</th>';
+        }).join('') + '</tr></thead><tbody>' + sessions.map(function (session) {
+            return '<tr><td style="padding:12px;border-bottom:1px solid var(--border);white-space:nowrap">' + escapeHtml(formatDateTime(session.startTime)) +
+                '<br><span style="color:var(--text-muted)">to ' + escapeHtml(formatDateTime(session.endTime)) + '</span></td>' +
+                '<td style="padding:12px;border-bottom:1px solid var(--border);font-weight:600">' + escapeHtml(session.sessionTitle) +
+                (session.status === 'Cancelled' ? '<br><span class="session-status status-cancelled">Cancelled</span>' : '') + '</td>' +
+                '<td style="padding:12px;border-bottom:1px solid var(--border)">' + escapeHtml(session.eventTitle) + '</td>' +
+                '<td style="padding:12px;border-bottom:1px solid var(--border)">' + escapeHtml(session.speakerName || '—') + '</td>' +
+                '<td style="padding:12px;border-bottom:1px solid var(--border)">' + escapeHtml(session.room || '—') + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    downloadButton.disabled = false;
+}
+
+async function previewMyAgenda() {
+    const state = agendaState;
+    const button = document.getElementById('agenda-export-btn');
+    if (!state.days.length) {
+        agendaExportSessions = [];
+        renderAgendaPreview(agendaExportSessions);
+        openModal('agenda-preview-modal');
+        return;
+    }
+
+    if (button) button.disabled = true;
+    try {
+        const firstDay = dayToDate(state.days[0].date);
+        const dayAfterLast = dayToDate(state.days[state.days.length - 1].date);
+        dayAfterLast.setDate(dayAfterLast.getDate() + 1);
+        const query = new URLSearchParams({ from: firstDay.toISOString(), to: dayAfterLast.toISOString() });
+        if (state.eventId) query.set('eventId', state.eventId);
+        agendaExportSessions = await apiFetch('/api/agenda?' + query.toString());
+        renderAgendaPreview(agendaExportSessions);
+        openModal('agenda-preview-modal');
+    } catch (error) {
+        showToast(error.message || 'Unable to load your agenda preview.', 'error');
+    } finally {
+        if (button) button.disabled = false;
+    }
+}
+
+function downloadAgendaFile(content, filename) {
+    const url = URL.createObjectURL(new Blob([content], { type: 'text/calendar;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+function downloadMyAgendaCalendar() {
+    const sessions = agendaExportSessions || [];
+    if (!sessions.length) {
+        showToast('There are no agenda sessions to download.', 'info');
+        return;
+    }
+
+    try {
+        const stamp = toIcsUtc(new Date());
+        const lines = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//EventPlatform//Personal Agenda//EN',
+            'CALSCALE:GREGORIAN',
+            'METHOD:PUBLISH'
+        ];
+
+        sessions.forEach(function (session) {
+            const description = ['Event: ' + (session.eventTitle || '')];
+            if (session.speakerName) description.push('Speaker: ' + session.speakerName);
+
+            lines.push(
+                'BEGIN:VEVENT',
+                'UID:' + session.sessionId + '@eventplatform',
+                'DTSTAMP:' + stamp,
+                'DTSTART:' + toIcsUtc(session.startTime),
+                'DTEND:' + toIcsUtc(session.endTime),
+                'SUMMARY:' + escapeIcsText(session.sessionTitle),
+                'DESCRIPTION:' + escapeIcsText(description.join('\n'))
+            );
+            if (session.room) lines.push('LOCATION:' + escapeIcsText(session.room));
+            if (session.status === 'Cancelled') lines.push('STATUS:CANCELLED');
+            lines.push('URL:' + window.location.origin + '/sessions/' + encodeURIComponent(session.sessionId));
+            lines.push('END:VEVENT');
+        });
+
+        lines.push('END:VCALENDAR');
+        downloadAgendaFile(lines.map(foldIcsLine).join('\r\n') + '\r\n', 'my-eventplatform-agenda.ics');
+        showToast('Calendar file downloaded. Import it into your calendar app.');
+    } catch (error) {
+        showToast(error.message || 'Unable to download your calendar.', 'error');
+    }
 }
 
 
@@ -503,10 +648,13 @@ function renderFavorites(items) {
         </div>
         ${f.tags ? `<div class="session-tags">${f.tags.split(',').map(t => `<span class="tag-chip">${escapeHtml(t.trim())}</span>`).join('')}</div>` : ''}
       </div>
-      <button class="btn btn-ghost btn-sm"
-              onclick="removeFavorite('${f.sessionId}', '${f.id}')">
-        ❤️ Remove
-      </button>
+      <div class="fav-actions">
+        <a href="/sessions/${encodeURIComponent(f.sessionId)}" class="btn btn-ghost btn-sm">Details</a>
+        <button class="btn btn-ghost btn-sm"
+                onclick="removeFavorite('${f.sessionId}', '${f.id}')">
+          ❤️ Remove
+        </button>
+      </div>
     </div>`).join('');
 }
 

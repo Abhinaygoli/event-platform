@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Speaker Profile — EventPlatform</title>
+    <link rel="stylesheet" href="/css/style.css" />
+    <link rel="stylesheet" href="/css/dashboard.css" />
+    <link rel="stylesheet" href="/css/dropdown-pagination.css" />
+</head>
+<body>
+    <div class="bg-mesh"></div>
+    <div class="bg-noise"></div>
+    <div class="page-content">
+        <nav class="nav">
+            <a href="/" class="nav-logo"><div class="nav-logo-dot"></div>EventPlatform</a>
+            <div class="nav-links">
+                <a href="/events" class="nav-link">Events</a>
+                <a href="/speakers" class="nav-link">Speakers</a>
+                <div id="notif-bell"></div>
+                <span id="nav-auth-area"></span>
+            </div>
+        </nav>
+        <main class="speaker-detail-main">
+            <div id="speaker-profile"><div class="loading-spinner"></div></div>
+            <section style="margin-top:44px">
+                <div class="page-header">
+                    <div><div class="page-title" style="font-size:22px">Sessions</div><div class="page-sub">Sessions presented by this speaker</div></div>
+                </div>
+                <div id="speaker-profile-sessions" class="sessions-list"></div>
+                <div id="speaker-profile-sessions-pagination"></div>
+            </section>
+        </main>
+    </div>
+    <div id="toast-container"></div>
+    <script src="/js/auth.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
+    <script src="/js/realtime.js"></script>
+    <script src="/js/notifications.js"></script>
+    <script src="/js/router.js"></script>
+    <script src="/js/pagination.js"></script>
+    <script src="/js/common.js"></script>
+    <script src="/js/speaker-detail.js"></script>
+</body>
+</html>

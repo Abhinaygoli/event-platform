@@ -78,6 +78,32 @@ namespace EventPlatform.Infrastructure.Services
             };
         }
 
+        /// <summary>Returns a page of non-cancelled sessions for a public speaker profile.</summary>
+        public async Task<PagedResultDto<SessionResponseDto>> GetBySpeakerAsync(Guid speakerId, int page, int pageSize)
+        {
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, 50);
+
+            var query = _db.Sessions.AsNoTracking()
+                .Where(s => s.SpeakerId == speakerId && s.Status != SessionStatus.Cancelled);
+            var total = await query.CountAsync();
+            var items = await OrderSessions(query)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(ToDto(Guid.Empty))
+                .ToListAsync();
+
+            return new PagedResultDto<SessionResponseDto>
+            {
+                Items = items.Select(WithDynamicStatus).ToList(),
+                TotalCount = total,
+                CurrentCount = total,
+                Page = page,
+                PageSize = pageSize,
+                TotalPages = (int)Math.Ceiling(total / (double)pageSize)
+            };
+        }
+
         /// <summary>
         /// Returns the current user's assigned sessions with paging and an optional status filter.
         /// </summary>
