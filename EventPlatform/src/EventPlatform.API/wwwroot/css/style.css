@@ -1163,6 +1163,11 @@ body {
         font-size: 22px;
     }
 
+    .nav-links .nav-link {
+        padding: 6px 8px;
+        font-size: 12px;
+    }
+
     .nav-cta {
         padding: 8px 16px;
     }

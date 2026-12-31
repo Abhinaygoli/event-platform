@@ -81,7 +81,10 @@
                         <div class="page-title">My Agenda</div>
                         <div class="page-sub">Your personalised session schedule</div>
                     </div>
-                    <a href="/events" class="btn btn-outline">Browse Events</a>
+                    <div style="display:flex;gap:10px;flex-wrap:wrap">
+                        <button type="button" class="btn btn-ghost" id="agenda-export-btn" onclick="previewMyAgenda()">Preview / Download Agenda</button>
+                        <a href="/events" class="btn btn-outline">Browse Events</a>
+                    </div>
                 </div>
                 <div id="agenda-list"></div>
             </section>
@@ -145,6 +148,23 @@
             </section>
 
         </main>
+    </div>
+
+    <div class="modal-overlay" id="agenda-preview-modal">
+        <div class="modal" style="max-width:1000px;width:calc(100% - 32px)">
+            <div class="modal-header">
+                <div>
+                    <div class="modal-title">My agenda</div>
+                    <div class="page-sub">Review these sessions, then import the calendar file into Outlook, Google Calendar, or Apple Calendar.</div>
+                </div>
+                <button type="button" class="modal-close" onclick="closeModal('agenda-preview-modal')" aria-label="Close">×</button>
+            </div>
+            <div id="agenda-preview-content" style="max-height:60vh;overflow:auto"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-ghost" onclick="closeModal('agenda-preview-modal')">Close</button>
+                <button type="button" class="btn btn-primary" id="agenda-ics-download-btn" onclick="downloadMyAgendaCalendar()" disabled>Download .ics calendar</button>
+            </div>
+        </div>
     </div>
 
     <div id="toast-container"></div>

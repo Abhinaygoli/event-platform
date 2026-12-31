@@ -118,6 +118,8 @@ function renderSessions(sessions, totalCount, attendeeCount, container, isRegist
           <span>👥 ${s.maxCapacity} cap</span>
         </div>
  
+        <a href="/sessions/${encodeURIComponent(s.id)}" class="btn btn-ghost btn-sm">Details</a>
+
         ${role === 'Admin' ? `
           <div class="session-actions">
           ${s.status === 'Upcoming' || s.status === 'Live' || s.status === 'Completed'

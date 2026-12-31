@@ -10,6 +10,7 @@
     'use strict';
 
     const CHART_JS_URL = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
+    const EXCEL_JS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
     const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const RANGES = ['7', '30', '90'];
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -18,7 +19,9 @@
 
     const charts = {};
     let chartJsPromise = null;
+    let excelJsPromise = null;
     let requestSeq = 0;           // ignores responses that a newer request has superseded
+    let latestAnalytics = null;
 
     // ── small helpers ───────────────────────────────────────────────────────────
     // Look up an analytics element by its DOM ID.
@@ -75,6 +78,24 @@
         return chartJsPromise;
     }
 
+    function loadExcelJs() {
+        if (window.ExcelJS) return Promise.resolve();
+        if (!excelJsPromise) {
+            excelJsPromise = new Promise(function (resolve, reject) {
+                const script = document.createElement('script');
+                script.src = EXCEL_JS_URL;
+                script.onload = resolve;
+                script.onerror = function () {
+                    script.remove();
+                    excelJsPromise = null;
+                    reject(new Error('Could not load the Excel workbook library. The raw CSV export is still available.'));
+                };
+                document.head.appendChild(script);
+            });
+        }
+        return excelJsPromise;
+    }
+
     // Apply the site's typography and colors to Chart.js defaults.
     function applyChartDefaults() {
         Chart.defaults.color = cssVar('--text-secondary', '#8892aa');
@@ -125,8 +146,177 @@
 
     // Show loading states for every chart and reset the summary placeholders.
     function showLoading() {
+        latestAnalytics = null;
+        el('analytics-xlsx-export-btn').disabled = true;
+        el('analytics-csv-export-btn').disabled = true;
         CHART_KEYS.forEach(function (key) { showState(key, '<div class="loading-spinner"></div>'); });
         SUMMARY_IDS.forEach(function (id) { el(id).textContent = '—'; });
+    }
+
+    function reportFilename(extension, snapshot) {
+        const report = snapshot || latestAnalytics;
+        const eventTitle = report.eventTitle;
+        const eventSlug = eventTitle
+            ? eventTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'selected-event'
+            : 'all-events';
+        return 'event-analytics-' + eventSlug + '-' + report.days + '-days-' +
+            new Date().toISOString().slice(0, 10) + '.' + extension;
+    }
+
+    function csvCell(value) {
+        let text = String(value == null ? '' : value);
+        if (typeof value === 'string' && /^[\s]*[=+\-@]/.test(value)) text = "'" + text;
+        return '"' + text.replace(/"/g, '""') + '"';
+    }
+
+    function downloadCsv() {
+        if (!latestAnalytics) {
+            showToast('Analytics data is not ready to export.', 'info');
+            return;
+        }
+
+        const data = latestAnalytics.data;
+        const days = latestAnalytics.days;
+        const eventTitle = latestAnalytics.eventTitle;
+        const summary = data.summary;
+        const rows = [[
+            'Section', 'Date', 'Metric', 'Event', 'Session', 'Count', 'Capacity', 'Rate'
+        ]];
+
+        rows.push(['Summary', '', 'Registrations (last ' + days + ' days)', eventTitle, '', summary.totalRegistrations, '', '']);
+        rows.push(['Summary', '', 'Sessions', eventTitle, '', summary.totalSessions, '', '']);
+        rows.push(['Summary', '', 'Favorites', eventTitle, '', summary.totalFavorites, '', '']);
+        rows.push(['Summary', '', 'Average fill rate', eventTitle, '', '', '', summary.averageFillRate + '%']);
+
+        (data.registrationTrend || []).forEach(function (point) {
+            rows.push(['Registration trend', point.date, 'Registrations', eventTitle, '', point.count, '', '']);
+        });
+        (data.sessionFillRates || []).forEach(function (item) {
+            rows.push(['Session fill rate', '', 'Agenda adds', item.eventTitle, item.sessionTitle, item.agendaCount, item.maxCapacity, item.fillRate + '%']);
+        });
+        (data.topFavorites || []).forEach(function (item) {
+            rows.push(['Top favorites', '', 'Favorites', item.eventTitle, item.sessionTitle, item.favoriteCount, '', '']);
+        });
+
+        const csv = '\uFEFF' + rows.map(function (row) {
+            return row.map(csvCell).join(',');
+        }).join('\r\n') + '\r\n';
+        const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = reportFilename('csv');
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 0);
+    }
+
+    function addFormattedSheet(workbook, name, title, subtitle, headers, rows, widths) {
+        const sheet = workbook.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 4 }] });
+        widths.forEach(function (width, index) { sheet.getColumn(index + 1).width = width; });
+        sheet.mergeCells(1, 1, 1, headers.length);
+        sheet.getCell(1, 1).value = title;
+        sheet.getCell(1, 1).font = { name: 'Aptos Display', size: 18, bold: true, color: { argb: 'FFFFFFFF' } };
+        sheet.getCell(1, 1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF17263C' } };
+        sheet.getCell(1, 1).alignment = { vertical: 'middle' };
+        sheet.getRow(1).height = 34;
+
+        sheet.mergeCells(2, 1, 2, headers.length);
+        sheet.getCell(2, 1).value = subtitle;
+        sheet.getCell(2, 1).font = { name: 'Aptos', size: 10, color: { argb: 'FF526174' }, italic: true };
+        sheet.getRow(2).height = 22;
+
+        sheet.addRow([]).height = 8;
+        const headings = sheet.addRow(headers);
+        headings.height = 24;
+        headings.eachCell(function (cell) {
+            cell.font = { name: 'Aptos', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF263B55' } };
+            cell.alignment = { vertical: 'middle', wrapText: true };
+        });
+
+        rows.forEach(function (values, index) {
+            const row = sheet.addRow(values);
+            row.height = 20;
+            row.eachCell(function (cell) {
+                cell.font = { name: 'Aptos', size: 10, color: { argb: 'FF243247' } };
+                cell.alignment = { vertical: 'middle', wrapText: true };
+                cell.border = { bottom: { style: 'hair', color: { argb: 'FFDCE3EB' } } };
+                if (index % 2 === 1) {
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3F6FA' } };
+                }
+            });
+        });
+
+        sheet.autoFilter = {
+            from: { row: 4, column: 1 },
+            to: { row: 4, column: headers.length }
+        };
+        return sheet;
+    }
+
+    async function downloadXlsx() {
+        if (!latestAnalytics) {
+            showToast('Analytics data is not ready to export.', 'info');
+            return;
+        }
+
+        const snapshot = latestAnalytics;
+        const button = el('analytics-xlsx-export-btn');
+        button.disabled = true;
+        try {
+            await loadExcelJs();
+            const workbook = new ExcelJS.Workbook();
+            workbook.creator = 'EventPlatform';
+            workbook.created = new Date();
+            workbook.modified = new Date();
+
+            const data = snapshot.data;
+            const summary = data.summary;
+            const eventLabel = snapshot.eventTitle || 'All events';
+            const filterLabel = eventLabel + ' · Last ' + snapshot.days + ' days';
+
+            addFormattedSheet(workbook, 'Overview', 'Event analytics overview', filterLabel,
+                ['Metric', 'Value', 'Definition'], [
+                    ['Registrations', summary.totalRegistrations, 'Active registrations within the selected date range'],
+                    ['Sessions', summary.totalSessions, 'Sessions for the selected event filter; not date-limited'],
+                    ['Favorites', summary.totalFavorites, 'Active favorites for sessions in the selected event filter'],
+                    ['Average fill rate', summary.averageFillRate + '%', 'Average agenda adds divided by capacity']
+                ], [30, 20, 72]);
+
+            addFormattedSheet(workbook, 'Registration trends', 'Daily registrations', filterLabel,
+                ['Local date', 'Registrations'], (data.registrationTrend || []).map(function (point) {
+                    return [point.date, point.count];
+                }), [24, 20]);
+
+            const fillSheet = addFormattedSheet(workbook, 'Session fill rates', 'Top session fill rates', filterLabel,
+                ['Event', 'Session', 'Agenda adds', 'Capacity', 'Fill rate'], (data.sessionFillRates || []).map(function (item) {
+                    return [item.eventTitle, item.sessionTitle, item.agendaCount, item.maxCapacity, item.fillRate / 100];
+                }), [34, 48, 16, 16, 16]);
+            fillSheet.getColumn(5).numFmt = '0.0%';
+
+            addFormattedSheet(workbook, 'Top favorites', 'Most favorited sessions', filterLabel,
+                ['Event', 'Session', 'Favorites'], (data.topFavorites || []).map(function (item) {
+                    return [item.eventTitle, item.sessionTitle, item.favoriteCount];
+                }), [34, 52, 18]);
+
+            const buffer = await workbook.xlsx.writeBuffer();
+            const url = URL.createObjectURL(new Blob([buffer], {
+                type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            }));
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = reportFilename('xlsx', snapshot);
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(function () { URL.revokeObjectURL(url); }, 0);
+            showToast('Formatted Excel workbook downloaded.');
+        } catch (error) {
+            showToast(error.message || 'Unable to create the Excel workbook.', 'error');
+        } finally {
+            button.disabled = !latestAnalytics;
+        }
     }
 
     // ── filters + summary ───────────────────────────────────────────────────────
@@ -310,6 +500,13 @@
             drawTrend(data.registrationTrend || []);
             drawFillRates(data.sessionFillRates || []);
             drawFavorites(data.topFavorites || []);
+            latestAnalytics = {
+                data: data,
+                days: days,
+                eventTitle: eventId ? ((events.find(function (event) { return String(event.id).toLowerCase() === eventId; }) || {}).title || '') : ''
+            };
+            el('analytics-xlsx-export-btn').disabled = false;
+            el('analytics-csv-export-btn').disabled = false;
         } catch (err) {
             if (seq !== requestSeq) return;
             const msg = 'Failed to load analytics: ' + (err && err.message ? err.message : 'unknown error');
@@ -317,5 +514,5 @@
         }
     }
 
-    window.AdminAnalytics = { render: render };
+    window.AdminAnalytics = { render: render, exportCsv: downloadCsv, exportXlsx: downloadXlsx };
 })();

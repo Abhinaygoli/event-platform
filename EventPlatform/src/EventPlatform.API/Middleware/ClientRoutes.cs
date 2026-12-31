@@ -16,6 +16,8 @@
                 ["/events"] = "events.html",
                 ["/speakers"] = "speakers.html",
                 ["/events/{id}"] = "event-detail.html",
+                ["/sessions/{id:guid}"] = "session-detail.html",
+                ["/speakers/{id:guid}"] = "speaker-detail.html",
                 ["/privacy"] = "privacy.html",
                 ["/terms"] = "terms.html"
             };

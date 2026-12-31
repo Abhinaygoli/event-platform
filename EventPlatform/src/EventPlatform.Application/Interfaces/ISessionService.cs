@@ -13,6 +13,9 @@ namespace EventPlatform.Application.Interfaces
         /// <summary>Gets a page of sessions for an event, optionally filtered by status.</summary>
         Task<PagedResultDto<SessionResponseDto>> GetByEventAsync(Guid eventId, int page, int pageSize, Guid? userId, string? status);
 
+        /// <summary>Gets a page of public, non-cancelled sessions assigned to a speaker.</summary>
+        Task<PagedResultDto<SessionResponseDto>> GetBySpeakerAsync(Guid speakerId, int page, int pageSize);
+
         /// <summary>Gets a page of sessions assigned to a speaker, optionally filtered by status.</summary>
         Task<PagedResultDto<SessionResponseDto>> GetMySessionsAsync(int page, int pageSize, Guid? speakerId, string? status);
 

@@ -140,6 +140,8 @@
                         <div class="page-sub">Registrations, session fill rates and favorites</div>
                     </div>
                     <div class="analytics-filters">
+                        <button type="button" id="analytics-xlsx-export-btn" class="btn btn-primary" onclick="AdminAnalytics.exportXlsx()" disabled>Download Excel</button>
+                        <button type="button" id="analytics-csv-export-btn" class="btn btn-ghost" onclick="AdminAnalytics.exportCsv()" disabled>Raw CSV</button>
                         <select id="analytics-event" class="form-input" aria-label="Filter by event">
                             <option value="">All events</option>
                         </select>
