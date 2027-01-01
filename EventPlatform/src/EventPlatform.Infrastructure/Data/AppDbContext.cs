@@ -23,6 +23,7 @@ namespace EventPlatform.Infrastructure.Data
         public DbSet<AgendaItem> AgendaItems => Set<AgendaItem>();
         public DbSet<Favorite> Favorites => Set<Favorite>();
         public DbSet<Notification> Notifications => Set<Notification>();
+        public DbSet<UserActivity> UserActivities => Set<UserActivity>();
         public DbSet<SessionAnalyticsRow> SessionAnalytics => Set<SessionAnalyticsRow>();
 
         /// <summary>Configures entity mappings, relationships, and global query filters.</summary>
@@ -56,6 +57,17 @@ namespace EventPlatform.Infrastructure.Data
                 e.Property(u => u.Role).HasConversion<string>();
                 e.Property(u => u.Name).HasMaxLength(100).IsRequired();
                 e.Property(u => u.Email).HasMaxLength(150).IsRequired();
+            });
+
+            modelBuilder.Entity<UserActivity>(e =>
+            {
+                e.HasKey(a => a.Id);
+                e.Property(a => a.Type).HasConversion<string>();
+                e.HasIndex(a => a.OccurredAtUtc);
+                e.HasOne(a => a.User)
+                 .WithMany(u => u.Activities)
+                 .HasForeignKey(a => a.UserId)
+                 .OnDelete(DeleteBehavior.Cascade);
             });
 
             modelBuilder.Entity<Event>(e =>

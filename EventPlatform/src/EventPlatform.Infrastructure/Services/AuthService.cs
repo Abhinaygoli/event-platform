@@ -54,6 +54,12 @@ namespace EventPlatform.Infrastructure.Services
             };
 
             _db.Users.Add(user);
+            _db.UserActivities.Add(new UserActivity
+            {
+                UserId = user.Id,
+                Type = UserActivityType.Registered,
+                OccurredAtUtc = user.CreatedAt
+            });
             await _db.SaveChangesAsync();
             if (user.Role == UserRole.Attendee)
                 await _notifications.NotifyUsersAsync(new[] { user.Id }, null, NotificationTypes.Welcome,
@@ -77,6 +83,12 @@ namespace EventPlatform.Infrastructure.Services
                 !await _db.Notifications.IgnoreQueryFilters().AnyAsync(n => n.UserId == user.Id && n.Type == NotificationTypes.Welcome))
                             await _notifications.NotifyUsersAsync(new[] { user.Id }, null, NotificationTypes.Welcome,
                                 "Welcome to EventPlatform! Browse upcoming events and register to build your agenda.");
+            _db.UserActivities.Add(new UserActivity
+            {
+                UserId = user.Id,
+                Type = UserActivityType.Login,
+                OccurredAtUtc = DateTime.UtcNow
+            });
             return await GenerateTokensAsync(user);
         }
 
@@ -128,6 +140,12 @@ namespace EventPlatform.Infrastructure.Services
             user.RefreshToken = null;
             user.RefreshTokenExpiry = null;
             user.LastModified = DateTime.UtcNow;
+            _db.UserActivities.Add(new UserActivity
+            {
+                UserId = user.Id,
+                Type = UserActivityType.Logout,
+                OccurredAtUtc = DateTime.UtcNow
+            });
             await _db.SaveChangesAsync();
         }
 

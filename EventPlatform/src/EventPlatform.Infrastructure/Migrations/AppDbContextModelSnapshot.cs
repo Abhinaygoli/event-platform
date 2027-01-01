@@ -378,6 +378,31 @@ namespace EventPlatform.Infrastructure.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("EventPlatform.Domain.Entities.UserActivity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OccurredAtUtc");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("UserActivities");
+                });
+
             modelBuilder.Entity("EventPlatform.Domain.Entities.AgendaItem", b =>
                 {
                     b.HasOne("EventPlatform.Domain.Entities.Session", "Session")
@@ -475,6 +500,17 @@ namespace EventPlatform.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("EventPlatform.Domain.Entities.UserActivity", b =>
+                {
+                    b.HasOne("EventPlatform.Domain.Entities.User", "User")
+                        .WithMany("Activities")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("EventPlatform.Domain.Entities.Event", b =>
                 {
                     b.Navigation("Registrations");
@@ -496,6 +532,8 @@ namespace EventPlatform.Infrastructure.Migrations
 
             modelBuilder.Entity("EventPlatform.Domain.Entities.User", b =>
                 {
+                    b.Navigation("Activities");
+
                     b.Navigation("AgendaItems");
 
                     b.Navigation("Favorites");

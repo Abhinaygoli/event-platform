@@ -21,6 +21,7 @@ namespace EventPlatform.Domain.Entities
 
         // Navigation
         public Speaker? Speaker { get; set; }
+        public ICollection<UserActivity> Activities { get; set; } = new List<UserActivity>();
         public ICollection<Registration> Registrations { get; set; } = new List<Registration>();
         public ICollection<AgendaItem> AgendaItems { get; set; } = new List<AgendaItem>();
         public ICollection<Favorite> Favorites { get; set; } = new List<Favorite>();
